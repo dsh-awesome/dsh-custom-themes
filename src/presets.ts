@@ -1,5 +1,5 @@
 import type { Localized } from './catalog';
-import type { Variables } from './shared';
+import { limits, type SavedTheme, type Variables } from './shared';
 
 /** Choosing a preset replaces every variable with its values; anything it leaves out stays DSH's. */
 export interface Preset {
@@ -95,3 +95,22 @@ export const presets: Preset[] = [
   { id: 'default', title: { zh: '默认', en: 'Default' }, variables: {} },
   { id: 'parchment', title: { zh: '暖纸', en: 'Parchment' }, variables: parchment },
 ];
+
+export function validName(name: unknown): name is string {
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    name !== name.trim() ||
+    name.length > limits.name ||
+    /[\p{Cc}\p{Cf}]/u.test(name)
+  )
+    return false;
+  return (
+    name.toLowerCase() !== 'current' &&
+    !presets.some((preset) => [preset.id, preset.title.zh, preset.title.en.toLowerCase()].includes(name.toLowerCase()))
+  );
+}
+
+export function findTheme(themes: SavedTheme[], name: string) {
+  return themes.find((theme) => theme.name.toLowerCase() === name.toLowerCase());
+}

@@ -14,11 +14,23 @@ async function setup(t, existing) {
   const dir = existing ?? (await mkdtemp(join(tmpdir(), 'custom-themes-')));
   if (!existing) t.after(() => rm(dir, { recursive: true, force: true }));
   const routes = {};
-  let inject;
+  let inject, tool, pre;
   const ctx = {
     profileContext: { dir },
-    on: (event, listener) => event === 'webserver/index-inject' && (inject = listener),
-    inject: (_, register) => register({ connection: { fetch: { register: (entry) => (routes[entry.path] = entry) } } }),
+    tools: {
+      register(t) {
+        tool = t;
+      },
+    },
+    on: (event, listener) => {
+      if (event === 'webserver/index-inject') inject = listener;
+      if (event === 'tools/pre-execute') pre = listener;
+    },
+    inject: (_, register) =>
+      register({
+        effect: (setup) => t.after(setup()),
+        connection: { fetch: { register: (entry) => (routes[entry.path] = entry) } },
+      }),
   };
   await apply(ctx);
   const route = routes['/api/dsh-custom-themes/settings'];
@@ -34,7 +46,13 @@ async function setup(t, existing) {
   const get = async () => (await route.fetch(new Request(url))).json();
   const post = (body, headers = { 'X-DSH-Custom-Themes': '1' }) =>
     route.fetch(new Request(url, { method: 'POST', headers, body: JSON.stringify(body) }));
-  return { dir, route, index, get, post, upload, image };
+  async function prepare(args, prior = 'allow') {
+    const exec = { name: tool.name, arguments: args, signal: new AbortController().signal };
+    const decision = await pre(exec, async () => ({ kind: prior }));
+    return { decision, run: async () => JSON.parse(await tool.execute(args, exec)) };
+  }
+  const mcp = routes['/api/dsh-custom-themes/mcp'];
+  return { dir, route, index, get, post, upload, image, prepare, tool, mcp };
 }
 
 const settings = (change = {}) => ({
@@ -291,4 +309,197 @@ test('a name style outside text and badge is refused', async (t) => {
   const { revision } = await get();
   const brand = { image: '', name: 'X', hideName: false, nameStyle: 'pill' };
   assert.equal((await post({ settings: settings({ brand }), revision })).status, 400);
+});
+
+test('theme library is shared between settings and the tool, survives restart and keeps code separate', async (t) => {
+  const app = await setup(t);
+  assert.equal(app.tool.name, 'custom_themes');
+  const { revision } = await app.get();
+  const appearance = settings({
+    js: { enabled: true, text: 'example()' },
+    variables: { '--dsw-alias-bg-base': { dark: '#123' } },
+  });
+  const change = { action: 'create', name: 'Paper', appearance };
+  assert.equal((await app.post({ revision, change })).status, 200);
+  const after = await app.get();
+  assert.equal(after.themes[0].appearance.js, undefined);
+  assert.deepEqual(after.settings, settings());
+  assert.equal((await app.post({ revision: after.revision, change })).status, 400);
+  const edit = await app.prepare({
+    action: 'edit',
+    name: 'Paper',
+    variables: { '--dsw-alias-bg-base': { light: '#abc' } },
+    brand: { name: 'Studio' },
+  });
+  assert.equal(edit.decision.kind, 'ask');
+  assert.equal((await edit.run()).ok, true);
+  assert.equal((await edit.run()).error, 'permission');
+  const restarted = await setup(t, app.dir);
+  const read = await restarted.prepare({ action: 'get', name: 'Paper' });
+  assert.equal(read.decision.kind, 'allow');
+  const theme = await read.run();
+  assert.deepEqual(theme.variables['--dsw-alias-bg-base'], { dark: '#123', light: '#abc' });
+  assert.equal(theme.brand.name, 'Studio');
+  assert.equal(
+    (await restarted.post({ revision: (await restarted.get()).revision, change: { action: 'delete', name: 'Paper' } }))
+      .status,
+    200,
+  );
+  assert.deepEqual((await restarted.get()).themes, []);
+});
+
+test('approval binds one revision. Invalid edits, protected presets, code and local files are rejected', async (t) => {
+  const { prepare } = await setup(t);
+  const args = { action: 'create', name: 'Mist', base: 'parchment' };
+  const denied = await prepare(args, 'deny');
+  assert.equal(denied.decision.kind, 'deny');
+  assert.equal((await denied.run()).error, 'permission');
+  const other = await prepare({ ...args, name: 'Sand' });
+  assert.equal((await (await prepare(args)).run()).ok, true);
+  assert.match((await other.run()).error, /changed/);
+  for (const value of [
+    args,
+    { ...args, name: '默认' },
+    { action: 'delete', name: 'parchment' },
+    { action: 'edit', name: 'Mist', js: { enabled: true } },
+    { action: 'edit', name: 'Mist', variables: { '--unknown': 'x' } },
+    { action: 'edit', name: 'Mist', brand: { image: 'file:///private' } },
+    { action: 'upload', target: 'logo', name: 'Mist', image: 'data:image/png;base64,YWJj' },
+    { action: 'delete', name: 'Mist', base: 'default' },
+  ]) {
+    assert.equal((await prepare(value)).decision.kind, 'deny');
+  }
+  assert.equal((await (await prepare({ action: 'catalog' })).run()).length, catalog.length);
+});
+
+test('uploads stay while any saved or active theme references them', async (t) => {
+  const { prepare, get, post, image } = await setup(t);
+  const run = async (args) => (await prepare(args)).run();
+  assert.equal((await run({ action: 'create', name: 'Blue' })).ok, true);
+  for (const target of ['background', 'logo', 'hero']) {
+    assert.equal(
+      (await run({ action: 'upload', name: 'Blue', target, image: 'data:image/png;base64,' + png.toString('base64') }))
+        .ok,
+      true,
+    );
+  }
+  const theme = await run({ action: 'get', name: 'Blue' });
+  const id = theme.brand.image;
+  assert.equal(theme.backdrop.image, id);
+  assert.equal(theme.hero.image, id);
+  assert.deepEqual(await run({ action: 'get', name: 'current' }), theme);
+  assert.equal((await post({ revision: (await get()).revision, settings: settings() })).status, 200);
+  assert.equal((await image(id)).status, 200);
+  await post({ revision: (await get()).revision, settings: settings(theme) });
+  await run({ action: 'delete', name: 'Blue' });
+  assert.equal((await image(id)).status, 200);
+  await post({ revision: (await get()).revision, settings: settings() });
+  assert.equal((await image(id)).status, 404);
+});
+
+test('owner MCP supports initialization, tool discovery and calls with origin and header checks', async (t) => {
+  const { mcp, get } = await setup(t);
+  const send = (payload, headers = {}) =>
+    mcp.fetch(
+      new Request('http://localhost' + mcp.path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-DSH-Custom-Themes': '1', ...headers },
+        body: JSON.stringify({ jsonrpc: '2.0', ...payload }),
+      }),
+    );
+  const call = async (method, params) => (await (await send({ id: 1, method, params })).json()).result;
+  assert.equal((await send({ id: 1, method: 'ping' }, { Origin: 'https://other.invalid' })).status, 403);
+  assert.equal((await send({ id: 1, method: 'ping' }, { 'X-DSH-Custom-Themes': '0' })).status, 403);
+  assert.equal((await call('initialize', { protocolVersion: '2025-11-25' })).protocolVersion, '2025-11-25');
+  assert.equal((await send({ method: 'notifications/initialized' })).status, 202);
+  assert.deepEqual(
+    (await call('tools/list')).tools.map((t) => t.name),
+    ['custom_themes'],
+  );
+  const params = { name: 'custom_themes', arguments: { action: 'create', name: 'Cloud' } };
+  assert.equal((await call('tools/call', params)).isError, false);
+  assert.equal((await call('tools/call', params)).isError, true);
+  assert.equal((await get()).activeTheme, 'Cloud');
+});
+
+test('deleting a library entry leaves a selected draft image available until save', async (t) => {
+  const { post, get, upload, image } = await setup(t);
+  const { id } = await (await upload(png)).json();
+  const values = settings();
+  values.brand.image = id;
+  const change = { action: 'create', name: 'Draft', appearance: values };
+  assert.equal((await post({ revision: (await get()).revision, change })).status, 200);
+  assert.equal(
+    (await post({ revision: (await get()).revision, change: { action: 'delete', name: 'Draft', draftImages: [id] } }))
+      .status,
+    200,
+  );
+  assert.equal((await image(id)).status, 200);
+  await post({ revision: (await get()).revision, settings: settings() });
+  assert.equal((await image(id)).status, 404);
+});
+
+test('creating a theme applies it in one revision and keeps custom code separate', async (t) => {
+  const app = await setup(t);
+  const css = { enabled: true, text: 'body { color: red }' };
+  const js = { enabled: true, text: 'void 0' };
+  await app.post({ revision: 'new', settings: settings({ css, js }) });
+  const abort = new AbortController();
+  const response = await app.route.fetch(new Request(url + '?watch=1', { signal: abort.signal }));
+  const reader = response.body.getReader();
+  const event = async () => Buffer.from((await reader.read()).value).toString();
+  assert.equal(await event(), 'data: ' + JSON.stringify((await app.get()).revision) + '\n\n');
+  const create = await app.prepare({ action: 'create', name: 'Gold', base: 'parchment', hero: { headline: 'Sun' } });
+  assert.match(create.decision.displayReason.zh, /应用/);
+  assert.equal((await create.run()).applied, true);
+  const saved = await app.get();
+  assert.equal(await event(), 'data: ' + JSON.stringify(saved.revision) + '\n\n');
+  abort.abort();
+  assert.equal((await reader.read()).done, true);
+  assert.equal(saved.activeTheme, 'Gold');
+  assert.deepEqual(saved.settings, { ...saved.themes[0].appearance, css, js });
+  assert.equal(saved.settings.hero.headline, 'Sun');
+  saved.settings.backdrop.blur = 7;
+  await app.post({ revision: saved.revision, settings: saved.settings, activeTheme: 'Gold' });
+  const restarted = await setup(t, app.dir);
+  const edit = await restarted.prepare({ action: 'edit', name: 'gold', brand: { name: 'Studio' } });
+  assert.equal(edit.decision.kind, 'ask');
+  assert.equal((await edit.run()).applied, true);
+  assert.equal((await restarted.get()).settings.backdrop.blur, 7);
+  assert.equal((await restarted.get()).settings.brand.name, 'Studio');
+  await (await restarted.prepare({ action: 'create', name: 'Sea' })).run();
+  await (await restarted.prepare({ action: 'edit', name: 'Gold', brand: { name: 'Moon' } })).run();
+  assert.equal((await restarted.get()).settings.brand.name, '');
+});
+
+test('editing a card changes only its variables and applies only to the active theme', async (t) => {
+  const app = await setup(t);
+  const edit = async (name, variables) =>
+    app.post({ revision: (await app.get()).revision, change: { action: 'variables', name, variables } });
+  const values = { '--dsw-radius-md': '10px' };
+  const other = { '--dsw-radius-md': '5px' };
+  assert.equal((await edit('default', values)).status, 200);
+  assert.deepEqual((await app.get()).settings.variables, values);
+  await edit('parchment', other);
+  assert.deepEqual((await app.get()).settings.variables, values);
+  const live = await setup(t, app.dir);
+  const run = async (args) => (await live.prepare(args)).run();
+  assert.deepEqual((await run({ action: 'get', name: 'parchment' })).variables, other);
+  await run({ action: 'create', name: 'Lake', base: 'parchment', brand: { name: 'Lake logo' } });
+  await run({ action: 'create', name: 'Hill', base: 'Lake' });
+  const update = async (name, variables) =>
+    live.post({ revision: (await live.get()).revision, change: { action: 'variables', name, variables } });
+  await update('Lake', values);
+  assert.deepEqual((await live.get()).settings.variables, other);
+  await update('Hill', {});
+  const current = await live.get();
+  assert.equal(current.activeTheme, 'Hill');
+  assert.deepEqual(current.settings.variables, {});
+  assert.equal(current.settings.brand.name, 'Lake logo');
+  assert.deepEqual(current.themes[0].appearance.variables, values);
+  assert.equal((await update('Hill', { '--unknown': 'foo' })).status, 400);
+  assert.equal((await update('missing', {})).status, 400);
+  await update('default', {});
+  assert.equal((await live.get()).presetVariables.default, undefined);
+  assert.equal((await live.get()).activeTheme, 'Hill');
 });

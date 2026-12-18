@@ -57,16 +57,32 @@ export interface Hero {
   hideCode: boolean;
 }
 
-export interface ThemeSettings {
+export interface Appearance {
   variables: Variables;
   backdrop: Backdrop;
   brand: Brand;
   hero: Hero;
+}
+
+export interface SavedTheme {
+  name: string;
+  appearance: Appearance;
+}
+
+export type ThemeChange =
+  | { action: 'create' | 'edit'; name: string; appearance: Appearance }
+  | { action: 'variables'; name: string; variables: Variables }
+  | { action: 'delete'; name: string; draftImages?: string[] };
+
+export interface ThemeSettings extends Appearance {
   css: Code;
   js: Code;
 }
 
 export interface SettingsState {
+  themes: SavedTheme[];
+  presetVariables: Record<string, Variables>;
+  activeTheme?: string;
   settings: ThemeSettings;
   revision: string;
   /** Variables and custom CSS, with :dsh() selectors still unresolved. */
@@ -181,18 +197,29 @@ function hero(value: unknown): Hero | undefined {
   return { image: input.image.trim(), headline: input.headline.trim(), hideCode: input.hideCode };
 }
 
-/** Accepts only a complete settings object; anything else reads as invalid. */
-export function parseSettings(value: unknown): ThemeSettings | 'invalid' | 'size' {
-  const input = value as Partial<ThemeSettings> | undefined;
+export function appearance({ variables, backdrop, brand, hero }: Appearance): Appearance {
+  return { variables, backdrop, brand, hero };
+}
+
+export function parseAppearance(value: unknown): Appearance | undefined {
+  const input = value as Partial<Appearance> | undefined;
   const variables = cleanVariables(input?.variables);
   const backdropValue = backdrop(input?.backdrop);
   const brandValue = brand(input?.brand);
   const heroValue = hero(input?.hero);
+  if (!variables || !backdropValue || !brandValue || !heroValue) return;
+  return { variables, backdrop: backdropValue, brand: brandValue, hero: heroValue };
+}
+
+/** Accepts only a complete settings object; anything else reads as invalid. */
+export function parseSettings(value: unknown): ThemeSettings | 'invalid' | 'size' {
+  const input = value as Partial<ThemeSettings> | undefined;
+  const visual = parseAppearance(value);
   const css = code(input?.css);
   const js = code(input?.js);
-  if (!variables || !backdropValue || !brandValue || !heroValue || !css || !js) return 'invalid';
+  if (!visual || !css || !js) return 'invalid';
   if (css.text.length > limits.text || js.text.length > limits.text) return 'size';
-  return { variables, backdrop: backdropValue, brand: brandValue, hero: heroValue, css, js };
+  return { ...visual, css, js };
 }
 
 const fits: Record<Backdrop['fit'], string> = {

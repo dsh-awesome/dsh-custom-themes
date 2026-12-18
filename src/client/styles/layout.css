@@ -62,6 +62,7 @@
   }
   & h3 {
     margin: 0;
+    color: var(--dsw-alias-label-primary);
     font: var(--dsw-font-s-strong-14);
   }
   & p {
@@ -77,11 +78,18 @@
 /* Preset cards follow the host's Appearance cards. */
 .dsh-custom-themes-presets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
   gap: 8px;
 }
 
+.dsh-custom-themes-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
 .dsh-custom-themes-preset {
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   display: grid;
   gap: 8px;
@@ -95,7 +103,7 @@
   text-align: center;
   cursor: pointer;
 
-  &[aria-checked='true'] {
+  &[aria-pressed='true'] {
     background: var(--dsw-alias-appearance-selected-fill);
     border-color: var(--dsw-alias-appearance-selected-border);
   }
@@ -105,9 +113,51 @@
 }
 
 @media (hover: hover) {
-  .dsh-custom-themes-preset:hover:not([aria-checked='true']) {
+  .dsh-custom-themes-preset:hover:not([aria-pressed='true']) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
+
+  .dsh-custom-themes-option:not(:hover, :has(:focus-visible)) :is(.dsh-custom-themes-edit, .dsh-custom-themes-delete) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.dsh-custom-themes-preset-name {
+  padding-inline: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dsh-custom-themes-option :is(.dsh-custom-themes-edit, .dsh-custom-themes-delete) {
+  position: absolute;
+  bottom: 9px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-custom-themes-edit {
+  inset-inline-start: 6px;
+}
+
+.dsh-custom-themes-delete {
+  inset-inline-end: 6px;
+}
+
+.dsh-custom-themes-add {
+  background: transparent;
+  border-color: var(--dsw-alias-settings-card-stroke);
+  color: var(--dsw-alias-label-secondary);
+  & > span:first-child {
+    display: grid;
+    place-items: center;
+    height: 40px;
+  }
+}
+
+.dsh-custom-themes-dialog-error {
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .dsh-custom-themes-preset-colours {
@@ -197,7 +247,7 @@
   gap: 8px;
 }
 
-.dsh-custom-themes-choices > [aria-checked='true'] {
+.dsh-custom-themes-choices > button[role='radio'][aria-checked='true'] {
   background: var(--dsw-alias-appearance-selected-fill);
   box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-appearance-selected-border);
 }
@@ -281,7 +331,23 @@
   }
 }
 
-/* Groups of rows, split by the card's divider. */
+.dsh-custom-themes-editor[role='dialog'] {
+  width: min(760px, 100%);
+}
+
+.dsh-custom-themes-editor-list {
+  container-type: inline-size;
+  display: grid;
+  gap: 16px;
+  max-height: min(60dvh, max(100px, 100dvh - 260px));
+  overflow: auto;
+  padding: 2px;
+}
+
+.dsh-custom-themes-editor .dsh-custom-themes-restore {
+  margin-inline-end: auto;
+}
+
 .dsh-custom-themes-group {
   display: grid;
   gap: 8px;

@@ -20,17 +20,22 @@ declare module '@deepseek-ai/dsh-client-ui-primitives/client' {
   }>;
   export const Modal: ComponentType<{
     open: boolean;
+    className?: string;
     title: string;
     closeLabel: string;
     onClose: () => void;
     description?: string;
     backdropBlur?: boolean;
     footer?: ReactNode;
+    children?: ReactNode;
+    tone?: 'warning';
   }>;
   export const StateDot: ComponentType<{ state: 'ongoing' }>;
   export const Tooltip: ComponentType<{ label: string; children: ReactElement }>;
   type Icon = ComponentType<{ size?: number }>;
   export const IconPersonalizationOutlineMedium: Icon;
+  export const IconEditOutlineRegular: Icon;
+  export const IconNewChatOutlineRegular: Icon;
   export const IconPlusOutlineRegular: Icon;
   export const IconRefreshOutlineRegular: Icon;
   export const IconUploadOutlineRegular: Icon;

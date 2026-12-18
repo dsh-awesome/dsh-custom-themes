@@ -14,22 +14,33 @@ const packageName = '@dsh-awesome/' + name;
 // brand at -10 still wins over this one, since it shows whose session is being viewed.
 const brandPriority = -5;
 
-export const inject = ['slots', 'locale'];
+export const inject = ['slots', 'locale', 'uiWorkspace'];
 
 export function apply(ctx: ClientContext) {
   bindLocale(ctx.locale);
   const runtime = createRuntime();
   ctx.effect(() => runtime.start());
 
+  const start = () =>
+    ctx.uiWorkspace.startSession(undefined, { prompt: text.preset.prompt, whenDraftExists: 'append' });
+
   // The plugins page draws its own title, so it gets the settings without the section heading.
   const PluginConfig = localized(({ view }: { view: 'page' | 'summary' }) =>
-    view === 'page' ? <Settings runtime={runtime} heading={false} /> : null,
+    view === 'page' ? <Settings runtime={runtime} heading={false} onCreate={start} /> : null,
   );
 
   ctx.slots.inject('settings.section', () =>
     ctx.slots.register(
       { name: 'settings.section', id: name, order: 27, label: () => text.title },
-      localized(() => <Settings runtime={runtime} />),
+      localized(({ close }: { close(): void }) => (
+        <Settings
+          runtime={runtime}
+          onCreate={() => {
+            close();
+            start();
+          }}
+        />
+      )),
     ),
   );
   ctx.slots.inject('settings.section.icon', () =>

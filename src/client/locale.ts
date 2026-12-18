@@ -27,7 +27,22 @@ const zh = {
 
   preset: {
     title: '预设',
-    hint: '选择预设会把下方的变量换成它的值，保存后生效',
+    hint: '选好主题后点击“保存”，用 AI 创建的主题会自动应用',
+    ai: '用 AI 创建',
+    prompt: '请用 custom_themes 工具帮我创建并应用一个主题，我想要的风格是…',
+    add: '添加主题',
+    name: '主题名称',
+    details: '新主题会保存当前配色、间距、背景、Logo 和首页设置，不包含自定义 CSS 和 JS。',
+    invalid: '请换一个主题名称',
+    taken: '这个名称已被使用，请换一个',
+    remove: '删除',
+    editLabel: (name: string) => `编辑主题“${name}”的变量`,
+    deleteLabel: (name: string) => `删除主题“${name}”`,
+    deleteTitle: (name: string) => `删除主题“${name}”？`,
+    deleteHint: '删除后无法恢复，当前界面保持不变。',
+    leave: '放弃更改并前往对话？',
+    leaveHint: '还没保存的设置会丢失。',
+    continue: '放弃并继续',
   },
 
   decor: {
@@ -64,14 +79,16 @@ const zh = {
   },
 
   variables: {
-    title: '变量',
-    hint: '留空即使用 DSH 默认值，就是输入框里的灰字；颜色分浅色和深色两套',
+    title: (name: string) => `编辑“${name}”的变量`,
+    restore: '还原预设',
+    stale: '主题已更新，请关闭后重新编辑',
+    hint: '浅色和深色模式可以分别配色，留空则沿用灰字显示的 DSH 默认值。',
     name: '名称',
     fallback: (value: string) => `DSH 默认值：${value}`,
     reset: '还原为 DSH 默认值',
     resetNamed: (name: string) => `把${name}还原为 DSH 默认值`,
     changed: (count: number) => `已修改 ${count} 项`,
-    invalidValue: '值不能包含 { } ; 和注释',
+    invalidValue: '值不能包含花括号、分号或注释',
   },
 
   css: {
@@ -82,18 +99,18 @@ const zh = {
 
   js: {
     title: '自定义 JS',
-    hint: '页面加载后运行，可以完全访问 DSH；用 dsh.onDispose(fn) 注册清理函数',
+    hint: '脚本在页面加载后运行，拥有 DSH 的全部访问权限，可用 dsh.onDispose(fn) 注册清理函数',
     enable: '启用自定义 JS',
     error: (message: string) => `脚本出错：${message}`,
     confirmTitle: '启用自定义 JS？',
-    confirmBody: '自定义 JS 在 DSH 的页面中运行，可以读取和修改会话、文件与设置。只运行你自己写的或信任的代码。',
+    confirmBody: '自定义 JS 能读取和修改会话、文件与设置，请只运行你自己编写或信任的代码。',
     confirm: '启用',
   },
 
   safeMode: {
     active: '安全模式：本页没有应用自定义主题',
     hint: (parameter: string, file: string) =>
-      `界面被改坏时，在网页地址后加上 ?${parameter} 打开 DSH 可以临时停用自定义主题；桌面端可以删除配置目录中的 ${file} 后重启 DSH`,
+      `如果界面无法正常使用，可在网页地址后加上 ?${parameter} 临时停用主题，或在桌面端删除配置目录中的 ${file} 后重启 DSH`,
   },
 
   errors: {
@@ -133,12 +150,28 @@ const en: typeof zh = {
 
   preset: {
     title: 'Preset',
-    hint: 'Choosing a preset replaces the variables below with its values; save to apply',
+    hint: 'Save to apply your selection. Themes created with AI apply automatically',
+    ai: 'Create with AI',
+    prompt: 'Please use the custom_themes tool to create and apply a theme in this style… ',
+    add: 'Add theme',
+    name: 'Theme name',
+    details:
+      'Save the current colors, spacing, background, logo and home screen as a theme. Custom CSS and JS stay separate.',
+    invalid: 'Choose another theme name.',
+    taken: 'This name is taken. Choose another.',
+    remove: 'Delete',
+    editLabel: (name) => `Edit variables for “${name}”`,
+    deleteLabel: (name: string) => `Delete theme “${name}”`,
+    deleteTitle: (name: string) => `Delete theme “${name}”?`,
+    deleteHint: 'This cannot be undone. Your current appearance will stay the same.',
+    leave: 'Discard changes and open chat?',
+    leaveHint: 'Your unsaved changes will be lost.',
+    continue: 'Discard and continue',
   },
 
   decor: {
     title: 'Background and logo',
-    hint: 'The background image sits behind the sidebar and the conversation; the logo replaces the mark at the top left of the sidebar; the home settings change the icon, headline and code background of a new session',
+    hint: 'Customize the background behind the sidebar and conversation, the sidebar logo and the home screen for new sessions',
     background: 'Background',
     backgroundImage: 'Background image',
     fit: 'Fit',
@@ -165,30 +198,32 @@ const en: typeof zh = {
     uploading: 'Uploading…',
     remove: 'Remove',
     address: (label) => `${label} address`,
-    uploaded: 'Uploaded; you can enter an image address instead',
+    uploaded: 'Image uploaded. You can also enter an image URL',
     invalidAddress: 'Image addresses start with http:// or https:// and cannot contain spaces, quotes or brackets.',
   },
 
   variables: {
-    title: 'Variables',
-    hint: 'Leave a field empty to keep the DSH default shown in gray. Colors have a light and a dark value',
+    title: (name) => `Edit variables for “${name}”`,
+    restore: 'Reset preset',
+    stale: 'This theme changed. Close and reopen the editor.',
+    hint: 'Leave a field empty to keep the DSH default shown in gray. Colors have a light and a dark value.',
     name: 'Name',
     fallback: (value) => `DSH default: ${value}`,
     reset: 'Reset to the DSH default',
     resetNamed: (name) => `Reset ${name} to the DSH default`,
     changed: (count) => `${count} changed`,
-    invalidValue: 'Values cannot contain { } ; or comments.',
+    invalidValue: 'Values cannot contain braces, semicolons or comments.',
   },
 
   css: {
     title: 'Custom CSS',
-    hint: 'Applies after the variables; :dsh(module.class) selects DSH components',
+    hint: 'Use :dsh(module.class) to style DSH components after applying the variables',
     enable: 'Enable custom CSS',
   },
 
   js: {
     title: 'Custom JS',
-    hint: 'Runs after the page loads with full access to DSH; register cleanup with dsh.onDispose(fn)',
+    hint: 'Runs after page load with full access to DSH. Use dsh.onDispose(fn) to register cleanup',
     enable: 'Enable custom JS',
     error: (message) => `Script error: ${message}`,
     confirmTitle: 'Enable custom JS?',

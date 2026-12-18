@@ -27,14 +27,14 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
     ),
   );
   const requests = [];
-  const document = {
+  const document = Object.assign(new EventTarget(), {
     baseURI: 'http://localhost/dsh/',
     documentElement: { lang: 'en' },
     head: { append: add, querySelectorAll: () => [...head] },
     querySelectorAll: (selector) =>
       head.filter((element) => selector !== 'style[data-plugin][data-path]' || element.dataset.path),
     createElement: () => style({}, ''),
-  };
+  });
   const state = {
     settings: {
       variables: {},
@@ -49,11 +49,16 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
   };
   const disposers = [];
   const views = new Map();
+  const navigation = [];
+  const react = {
+    useSyncExternalStore: (_, read) => read(),
+    createElement: (type, props) => ({ type, props }),
+  };
   const sandbox = {
     window: {
       __ModuleLoader__: {
         load(def) {
-          sandbox.plugin = def.factory((id) => (id === 'react' ? {} : new Proxy({}, { get: (_, key) => key })));
+          sandbox.plugin = def.factory((id) => (id === 'react' ? react : new Proxy({}, { get: (_, key) => key })));
         },
       },
     },
@@ -64,6 +69,15 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
     AbortController,
     setTimeout,
     clearTimeout,
+    EventSource: class {
+      constructor(url) {
+        this.url = String(url);
+        sandbox.events = this;
+      }
+      close() {
+        this.closed = true;
+      }
+    },
     MutationObserver: class {
       observe() {}
       disconnect() {}
@@ -72,11 +86,12 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
     calls: [],
     async fetch(url, init) {
       requests.push({ url: String(url), init });
-      return { ok: true, json: async () => state };
+      return { ok: true, json: async () => structuredClone(state) };
     },
   };
   vm.runInNewContext(code, sandbox);
   sandbox.plugin.apply({
+    uiWorkspace: { startSession: (id, options) => navigation.push({ id, ...options }) },
     locale: { getSnapshot: () => ({ active: 'en' }), subscribe: () => () => {} },
     slots: {
       inject: (_, register) => register(),
@@ -88,7 +103,15 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
     effect: (register) => disposers.push(register()),
   });
   t.after(() => disposers.forEach((dispose) => dispose()));
-  return { head, requests, views, sandbox, stop: () => disposers.splice(0).forEach((dispose) => dispose()) };
+  return {
+    head,
+    requests,
+    views,
+    navigation,
+    sandbox,
+    state,
+    stop: () => disposers.splice(0).forEach((dispose) => dispose()),
+  };
 }
 
 const own = (head) => head.find((element) => 'customThemes' in element.dataset);
@@ -193,4 +216,47 @@ test('the home icon seat is taken only while a home icon is set', async (t) => {
   const custom = setup(t, { hero: { image: 'https://example.com/icon.png', headline: '', hideCode: false } });
   await flush();
   assert.equal(custom.views.get('conversation.hero.brand.mark').priority, -5);
+});
+
+test('creating with AI closes settings and appends an editable draft from both configuration surfaces', (t) => {
+  const { views, navigation } = setup(t);
+  const section = views.get('settings.section').view({ close: () => navigation.push('close') });
+  const page = views.get('plugins.row.config').view({ view: 'page' });
+  assert.deepEqual(navigation, []);
+  section.type(section.props).props.onCreate();
+  page.type(page.props).props.onCreate();
+  assert.equal(navigation.length, 3);
+  assert.equal(navigation[0], 'close');
+  for (const { id, prompt, whenDraftExists } of navigation.slice(1)) {
+    assert.equal(id, undefined);
+    assert.equal(whenDraftExists, 'append');
+    assert.match(prompt, /custom_themes/);
+  }
+});
+
+test('a new revision updates open windows without rerunning unchanged JavaScript', async (t) => {
+  const { sandbox, head, requests, state, views, stop } = setup(t, {
+    js: { enabled: true, text: 'calls.push("loaded")' },
+  });
+  await flush();
+  const events = sandbox.events;
+  assert.equal(events.url, 'http://localhost/dsh/api/dsh-custom-themes/settings?watch=1');
+  events.onmessage({ data: JSON.stringify(state.revision) });
+  assert.equal(requests.length, 1);
+  state.revision = 'r2';
+  state.css = 'body { color: orange }';
+  state.settings.brand = { ...noBrand, name: 'Example' };
+  events.onmessage({ data: JSON.stringify(state.revision) });
+  await flush();
+  assert.equal(own(head).textContent, state.css);
+  assert.ok(views.has('sidebar.brand.name'));
+  assert.deepEqual(sandbox.calls, ['loaded']);
+  sandbox.document.hidden = true;
+  sandbox.document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(events.closed);
+  sandbox.document.hidden = false;
+  sandbox.document.dispatchEvent(new Event('visibilitychange'));
+  assert.notEqual(sandbox.events, events);
+  stop();
+  assert.ok(sandbox.events.closed);
 });

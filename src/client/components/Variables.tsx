@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { Button, IconRefreshOutlineRegular, Input, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, IconRefreshOutlineRegular, Input, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { catalog, groups, hostDefault, type Entry, type Localized, type Scheme } from '../../catalog';
-import { isVariableValue, type Value, type Variables as Values } from '../../shared';
+import { cleanVariables, isVariableValue, type Value, type Variables as Values } from '../../shared';
+import type { useThemeSettings } from '../hooks/use-theme-settings';
 import { text } from '../locale';
 
 const local = (value: string | Localized) => (typeof value === 'string' ? value : value[text.language]);
@@ -113,57 +114,106 @@ function Row({
   );
 }
 
-export function Variables({ variables, onChange }: { variables: Values; onChange(variables: Values): void }) {
+interface Props {
+  theme: ReturnType<typeof useThemeSettings>;
+  name: string;
+  label: string;
+  initial: Values;
+  original?: Values;
+  onClose(): void;
+}
+
+export function Variables({ theme, name, label, initial, original, onClose }: Props) {
+  const [variables, setVariables] = React.useState(initial);
+  const [revision] = React.useState(theme.revision);
+  const clean = cleanVariables(variables);
+  const stale = revision !== theme.revision;
+  const disabled = stale || !clean || theme.saving || JSON.stringify(clean) === JSON.stringify(cleanVariables(initial));
+  const error = stale ? text.variables.stale : theme.error && text.errors[theme.error];
+  async function save() {
+    if (!disabled && clean && (await theme.changeTheme({ action: 'variables', name, variables: clean }))) onClose();
+  }
   const mac = document.documentElement.dataset.platform === 'darwin';
   const edit = (name: string, value: Value | undefined) => {
     const next = { ...variables };
     if (value === undefined) delete next[name];
     else next[name] = value;
-    onChange(next);
+    setVariables(next);
   };
 
   return (
-    <section className="dsh-custom-themes-card" aria-labelledby="dsh-custom-themes-variables">
-      <header className="dsh-custom-themes-head">
-        <div>
-          <h3 id="dsh-custom-themes-variables">{text.variables.title}</h3>
-          <p>{text.variables.hint}</p>
-        </div>
-      </header>
-      {groups
-        // The macOS sidebar tokens do nothing on other platforms.
-        .filter((group) => mac || group.id !== 'mac')
-        .map((group) => {
-          const rows = catalog.filter((entry) => entry.group === group.id);
-          const changed = rows.filter((entry) => isSet(variables[entry.name])).length;
-          const id = 'dsh-custom-themes-group-' + group.id;
-          return (
-            <div key={group.id} className="dsh-custom-themes-group">
-              <h4 id={id}>
-                {group.title[text.language]}
-                {changed > 0 && <span>{text.variables.changed(changed)}</span>}
-              </h4>
-              <div className="dsh-custom-themes-variables" role="table" aria-labelledby={id}>
-                {rows[0].schemes && (
-                  <div className="dsh-custom-themes-variable" role="row">
-                    <span role="columnheader">{text.variables.name}</span>
-                    <span role="columnheader">{text.common.light}</span>
-                    <span role="columnheader">{text.common.dark}</span>
-                  </div>
-                )}
-                {rows.map((entry) => (
-                  <Row
-                    key={entry.name}
-                    entry={entry}
-                    value={variables[entry.name]}
-                    mac={mac}
-                    onChange={(value) => edit(entry.name, value)}
-                  />
-                ))}
+    <Modal
+      open
+      className="dsh-custom-themes-editor"
+      title={text.variables.title(label)}
+      description={text.variables.hint}
+      closeLabel={text.common.close}
+      onClose={() => {
+        if (!theme.saving) onClose();
+      }}
+      backdropBlur={false}
+      footer={
+        <>
+          {original && (
+            <Button
+              variant="ghost"
+              className="dsh-custom-themes-restore"
+              disabled={theme.saving || JSON.stringify(clean) === JSON.stringify(cleanVariables(original))}
+              onClick={() => setVariables(original)}
+            >
+              {text.variables.restore}
+            </Button>
+          )}
+          <Button variant="outline" disabled={theme.saving} onClick={onClose}>
+            {text.common.cancel}
+          </Button>
+          <Button variant="primary" disabled={disabled} onClick={() => void save()}>
+            {theme.saving ? text.common.saving : text.common.save}
+          </Button>
+        </>
+      }
+    >
+      <div className="dsh-custom-themes-editor-list">
+        {groups
+          // The macOS sidebar tokens do nothing on other platforms.
+          .filter((group) => mac || group.id !== 'mac')
+          .map((group) => {
+            const rows = catalog.filter((entry) => entry.group === group.id);
+            const changed = rows.filter((entry) => isSet(variables[entry.name])).length;
+            const id = 'dsh-custom-themes-group-' + group.id;
+            return (
+              <div key={group.id} className="dsh-custom-themes-group">
+                <h4 id={id}>
+                  {group.title[text.language]}
+                  {changed > 0 && <span>{text.variables.changed(changed)}</span>}
+                </h4>
+                <div className="dsh-custom-themes-variables" role="table" aria-labelledby={id}>
+                  {rows[0].schemes && (
+                    <div className="dsh-custom-themes-variable" role="row">
+                      <span role="columnheader">{text.variables.name}</span>
+                      <span role="columnheader">{text.common.light}</span>
+                      <span role="columnheader">{text.common.dark}</span>
+                    </div>
+                  )}
+                  {rows.map((entry) => (
+                    <Row
+                      key={entry.name}
+                      entry={entry}
+                      value={variables[entry.name]}
+                      mac={mac}
+                      onChange={(value) => edit(entry.name, value)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          );
-        })}
-    </section>
+            );
+          })}
+      </div>
+      {error && (
+        <div className="dsh-custom-themes-dialog-error" role="alert">
+          {error}
+        </div>
+      )}
+    </Modal>
   );
 }

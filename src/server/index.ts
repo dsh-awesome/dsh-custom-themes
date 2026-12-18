@@ -2,10 +2,13 @@ import { join } from 'node:path';
 
 import { imagePath, name, settingsPath } from '../shared';
 import { createImages } from './images';
+import type { HostContext } from './context';
+import { serveMcp, registerTool } from './tools';
+import { createThemes } from './themes';
 import { createSettings } from './settings';
 
 export { name };
-export const inject = ['profileContext'];
+export const inject = ['profileContext', 'tools'];
 
 // The tests load the built bundle, so what they check is exported from here.
 export { bootCss, compile } from './settings';
@@ -13,30 +16,11 @@ export { catalog, hostDefault } from '../catalog';
 export { presets } from '../presets';
 export { cleanVariables } from '../shared';
 
-type IndexInjection = { kind: 'style'; text: string };
-
-interface ServerContext {
-  connection: {
-    fetch: {
-      register(route: {
-        path: string;
-        methods: string[];
-        requestBody: 'buffered';
-        fetch(request: Request): Promise<Response>;
-      }): unknown;
-    };
-  };
-}
-
-interface HostContext {
-  profileContext: { dir: string };
-  on(event: 'webserver/index-inject', listener: (table: IndexInjection[]) => void): unknown;
-  inject(services: string[], register: (scope: ServerContext) => void): void;
-}
-
 export async function apply(ctx: HostContext) {
   const images = createImages(join(ctx.profileContext.dir, name));
-  const settings = await createSettings(join(ctx.profileContext.dir, name + '.json'), images.prune);
+  const settings = await createSettings(join(ctx.profileContext.dir, name + '.json'), images);
+  const prepare = createThemes(settings, images);
+  registerTool(ctx, prepare);
 
   // The theme is in the page before any script runs, so the first frame is already themed.
   ctx.on('webserver/index-inject', (table) => {
@@ -44,7 +28,15 @@ export async function apply(ctx: HostContext) {
     if (text) table.push({ kind: 'style', text });
   });
 
-  ctx.inject(['connection'], ({ connection }) => {
+  ctx.inject(['connection'], (scope) => {
+    const { connection } = scope;
+    scope.effect(() => settings.close);
+    connection.fetch.register({
+      path: '/api/dsh-custom-themes/mcp',
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: (request) => serveMcp(request, prepare),
+    });
     connection.fetch.register({
       path: settingsPath,
       methods: ['GET', 'POST'],

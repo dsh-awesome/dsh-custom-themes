@@ -10,6 +10,7 @@ import {
   type SettingsError,
   type SettingsState,
   type ThemeSettings,
+  type ThemeChange,
 } from '../../shared';
 
 export type RuntimeError = SettingsError | 'network';
@@ -23,7 +24,10 @@ export interface RuntimeSnapshot {
 
 export type Runtime = ReturnType<typeof createRuntime>;
 
-async function request(signal: AbortSignal, body?: { settings: ThemeSettings; revision: string }) {
+type Update = { settings: ThemeSettings; activeTheme?: string } | { change: ThemeChange };
+type SaveRequest = { revision: string } & Update;
+
+async function request(signal: AbortSignal, body?: SaveRequest) {
   // Relative to the document so a deployment under a path prefix still reaches DSH.
   const response = await fetch(new URL(settingsPath.slice(1), document.baseURI), {
     method: body ? 'POST' : 'GET',
@@ -89,6 +93,7 @@ export function createRuntime() {
   let style: HTMLStyleElement | undefined;
   let script: { text: string; dispose(): void } | undefined;
   let pending: AbortController | undefined;
+  let announced: string | undefined;
 
   function set(next: Partial<RuntimeSnapshot>) {
     snapshot = { ...snapshot, ...next };
@@ -156,13 +161,15 @@ export function createRuntime() {
     runScript();
   }
 
-  async function send(body?: { settings: ThemeSettings; revision: string }) {
+  async function send(body?: SaveRequest) {
+    if (pending && !body) return false;
     pending?.abort();
     const controller = new AbortController();
     pending = controller;
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const result = await request(controller.signal, body);
+      if (pending !== controller) return false;
       if ('error' in result) {
         set({ error: result.error });
         return false;
@@ -176,7 +183,12 @@ export function createRuntime() {
       return false;
     } finally {
       clearTimeout(timer);
-      if (pending === controller) pending = undefined;
+      if (pending === controller) {
+        pending = undefined;
+        const refresh = announced && announced !== snapshot.state?.revision;
+        announced = undefined;
+        if (refresh && !snapshot.error) void send();
+      }
     }
   }
 
@@ -208,13 +220,25 @@ export function createRuntime() {
         dispose?.();
       };
     },
-    save(settings: ThemeSettings) {
-      const revision = snapshot.state?.revision;
-      return revision ? send({ settings, revision }) : Promise.resolve(false);
+    save(update: Update, revision = snapshot.state?.revision) {
+      return revision ? send({ ...update, revision }) : Promise.resolve(false);
     },
     start() {
       if (safeMode) removeBootCopy();
       void send();
+      let events: EventSource | undefined;
+      function watch() {
+        events?.close();
+        if (document.hidden) return;
+        events = new EventSource(new URL(settingsPath.slice(1) + '?watch=1', document.baseURI));
+        events.onmessage = ({ data }) => {
+          const revision = JSON.parse(data);
+          if (pending) announced = revision;
+          else if (revision !== snapshot.state?.revision) void send();
+        };
+      }
+      watch();
+      document.addEventListener('visibilitychange', watch);
       // Host modules mount their styles as they load, so :dsh() selectors resolve over time.
       const observer = new MutationObserver(() => {
         if (style && snapshot.state?.css.includes(':dsh(')) render();
@@ -222,7 +246,11 @@ export function createRuntime() {
       observer.observe(document.head, { childList: true });
       return () => {
         observer.disconnect();
+        document.removeEventListener('visibilitychange', watch);
+        events?.close();
         pending?.abort();
+        pending = undefined;
+        announced = undefined;
         script?.dispose();
         script = undefined;
         style?.remove();

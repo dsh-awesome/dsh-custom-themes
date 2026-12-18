@@ -186,7 +186,7 @@ export const catalog: Entry[] = [
     name: '--custom-themes-new-session-fill',
     group: 'sidebar',
     title: { zh: '新建会话按钮底色', en: 'New session fill' },
-    fallback: { zh: '浮起按钮色；macOS 为侧栏按钮色', en: 'Elevated button; sidebar button on macOS' },
+    fallback: { zh: '浮起按钮色，macOS 使用侧栏按钮色', en: 'Elevated button (sidebar button on macOS)' },
     // Hover keeps the sidebar's row hover, so a transparent button still answers the pointer.
     rules: `:dsh(ui-sidebar/SidebarRoot.newSession) { background: var(--custom-themes-new-session-fill); }
 @media (hover: hover) {

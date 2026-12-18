@@ -1,12 +1,10 @@
 import * as React from 'react';
 import { Button, IconWarningOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
-import { hostDefault, entries, type Scheme } from '../../catalog';
-import { presets, type Preset } from '../../presets';
-import { cleanVariables, name, safeModeParameter, type Variables as Values } from '../../shared';
+import { name, safeModeParameter } from '../../shared';
+import { Presets } from '../components/Presets';
 import { BackgroundAndLogo } from '../components/BackgroundAndLogo';
 import { CodeSection } from '../components/CodeSection';
-import { Variables } from '../components/Variables';
 import { useThemeSettings } from '../hooks/use-theme-settings';
 import type { Runtime } from '../lib/runtime';
 import { text } from '../locale';
@@ -15,37 +13,15 @@ import { text } from '../locale';
 const cssSample = ':dsh(ui-primitives/Button.primary) {\n  border-radius: 999px;\n}';
 const jsSample = 'const timer = setInterval(() => {}, 1000);\ndsh.onDispose(() => clearInterval(timer));';
 
-// Page, sidebar and accent: enough to tell the presets apart.
-const swatchNames = ['--dsw-alias-bg-base', '--dsw-specific-sidebar-fill', '--dsw-alias-button-info-fill'];
-
-function Swatches({ variables, scheme }: { variables: Values; scheme: Scheme }) {
-  const mac = document.documentElement.dataset.platform === 'darwin';
-  return (
-    <span className="dsh-custom-themes-swatches" aria-hidden="true">
-      {swatchNames.map((variable) => {
-        const value = variables[variable];
-        const colour = (typeof value === 'object' && value[scheme]) || hostDefault(entries.get(variable)!, scheme, mac);
-        return <span key={variable} style={{ background: typeof colour === 'string' ? colour : undefined }} />;
-      })}
-    </span>
-  );
-}
-
-const same = (a: Values, b: Values) => JSON.stringify(cleanVariables(a)) === JSON.stringify(cleanVariables(b));
-
-function PresetOption({ preset, checked, onSelect }: { preset: Preset; checked: boolean; onSelect(): void }) {
-  return (
-    <button type="button" role="radio" aria-checked={checked} className="dsh-custom-themes-preset" onClick={onSelect}>
-      <span className="dsh-custom-themes-preset-colours">
-        <Swatches variables={preset.variables} scheme="light" />
-        <Swatches variables={preset.variables} scheme="dark" />
-      </span>
-      <span>{preset.title[text.language]}</span>
-    </button>
-  );
-}
-
-export function Settings({ runtime, heading = true }: { runtime: Runtime; heading?: boolean }) {
+export function Settings({
+  runtime,
+  heading = true,
+  onCreate,
+}: {
+  runtime: Runtime;
+  heading?: boolean;
+  onCreate(): void;
+}) {
   const theme = useThemeSettings(runtime);
   const [confirming, setConfirming] = React.useState(false);
   const { settings } = theme;
@@ -96,24 +72,7 @@ export function Settings({ runtime, heading = true }: { runtime: Runtime; headin
 
       {settings && (
         <>
-          <section className="dsh-custom-themes-card" aria-labelledby="dsh-custom-themes-preset">
-            <header className="dsh-custom-themes-head">
-              <div>
-                <h3 id="dsh-custom-themes-preset">{text.preset.title}</h3>
-                <p>{text.preset.hint}</p>
-              </div>
-            </header>
-            <div className="dsh-custom-themes-presets" role="radiogroup" aria-labelledby="dsh-custom-themes-preset">
-              {presets.map((preset) => (
-                <PresetOption
-                  key={preset.id}
-                  preset={preset}
-                  checked={same(settings.variables, preset.variables)}
-                  onSelect={() => theme.update((current) => ({ ...current, variables: { ...preset.variables } }))}
-                />
-              ))}
-            </div>
-          </section>
+          <Presets theme={theme} settings={settings} onCreate={onCreate} />
 
           <BackgroundAndLogo
             backdrop={settings.backdrop}
@@ -122,11 +81,6 @@ export function Settings({ runtime, heading = true }: { runtime: Runtime; headin
             onBackdrop={(backdrop) => theme.update((current) => ({ ...current, backdrop }))}
             onBrand={(brand) => theme.update((current) => ({ ...current, brand }))}
             onHero={(hero) => theme.update((current) => ({ ...current, hero }))}
-          />
-
-          <Variables
-            variables={settings.variables}
-            onChange={(variables) => theme.update((current) => ({ ...current, variables }))}
           />
 
           <CodeSection

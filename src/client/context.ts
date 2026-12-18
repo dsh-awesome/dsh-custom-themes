@@ -1,6 +1,9 @@
 import type { ComponentType } from 'react';
 
 export interface ClientContext {
+  uiWorkspace: {
+    startSession(workspaceId: undefined, options: { prompt: string; whenDraftExists: 'append' }): void;
+  };
   locale: {
     getSnapshot(): { active: string };
     subscribe(notify: () => void): () => void;
