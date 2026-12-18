@@ -171,7 +171,9 @@ export const catalog: Entry[] = [
     group: 'sidebar',
     title: { zh: '新建会话按钮高度', en: 'New session height' },
     fallback: '38px',
-    rules: ':dsh(ui-sidebar/SidebarRoot.newSession) { height: var(--custom-themes-new-session-height); }',
+    // The host pads the 38px button by 8px; the label is centred, so a shorter one drops the padding.
+    rules:
+      ':dsh(ui-sidebar/SidebarRoot.newSession) { height: var(--custom-themes-new-session-height); padding-block: 0; }',
   },
   {
     name: '--custom-themes-new-session-border',
@@ -255,26 +257,29 @@ export const catalog: Entry[] = [
     rules: ':dsh(ui-conversation/skeleton/InputBar.primary) { border-radius: var(--custom-themes-send-radius); }',
   },
 
+  // DSH's Button lists its own classes first and a caller's className last, so `:dsh-last()` skips
+  // buttons another component restyles (cards whose text wraps, square icon buttons) and resizes
+  // only plain ones.
   {
     name: '--custom-themes-button-height',
     group: 'button',
     title: { zh: '按钮高度', en: 'Button height' },
     fallback: '36px',
-    rules: ':dsh(ui-primitives/Button.md) { height: var(--custom-themes-button-height); }',
+    rules: ':dsh-last(ui-primitives/Button.md) { height: var(--custom-themes-button-height); }',
   },
   {
     name: '--custom-themes-small-button-height',
     group: 'button',
     title: { zh: '小按钮高度', en: 'Small button height' },
     fallback: '28px',
-    rules: ':dsh(ui-primitives/Button.sm) { height: var(--custom-themes-small-button-height); }',
+    rules: ':dsh-last(ui-primitives/Button.sm) { height: var(--custom-themes-small-button-height); }',
   },
   {
     name: '--custom-themes-button-padding',
     group: 'button',
     title: { zh: '按钮左右内边距', en: 'Button side padding' },
     fallback: '14px',
-    rules: ':dsh(ui-primitives/Button.md) { padding-inline: var(--custom-themes-button-padding); }',
+    rules: ':dsh-last(ui-primitives/Button.md) { padding-inline: var(--custom-themes-button-padding); }',
   },
   {
     name: '--custom-themes-button-weight',

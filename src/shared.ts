@@ -225,7 +225,12 @@ export function backdropCss({ image, fit, blur, opacity }: Backdrop) {
       'background: transparent',
     ]) +
     block(':dsh(ui-layout/AppFrame.sidebarCol)', [`background: ${tint('--dsw-specific-sidebar-fill')}`]) +
-    block(':dsh(ui-conversation/skeleton/ConversationRoot.root)', [`background: ${tint('--dsw-alias-bg-base')}`])
+    // Other pages (plugins, automation tasks, plugin pages) open in the main panel in place of the
+    // conversation and get the same cover.
+    block(
+      ':dsh(ui-conversation/skeleton/ConversationRoot.root), :dsh(ui-layout/AppFrame.mainPanel)[data-global-panel]',
+      [`background: ${tint('--dsw-alias-bg-base')}`],
+    )
   );
 }
 
@@ -270,14 +275,21 @@ export function variableCss(variables: Variables) {
 
 /**
  * Turns `:dsh(<package>/<module>.<class>)` into the host's hashed CSS module class, for example
- * `:dsh(ui-primitives/Button.primary)`. Anything it cannot find matches nothing.
+ * `:dsh(ui-primitives/Button.primary)`. `:dsh-last()` matches only where that class comes last in
+ * the element's class list, so no other component added a class after it. Anything it cannot find
+ * matches nothing.
  */
 export function resolveSelectors(css: string, resolve: (module: string, local: string) => string | undefined) {
-  return css.replace(/:dsh\(\s*([\w./-]+)\.([A-Za-z][\w-]*)\s*\)/g, (_, module: string, local: string) => {
-    const found = resolve(module, local);
-    // `found` is copied from the host's own selector text, so it is already a valid class token.
-    return found ? `:is(.${found}, ${anchor})` : ':not(*)';
-  });
+  return css.replace(
+    /:dsh(-last)?\(\s*([\w./-]+)\.([A-Za-z][\w-]*)\s*\)/g,
+    (_, last: string | undefined, module: string, local: string) => {
+      const found = resolve(module, local);
+      if (!found) return ':not(*)';
+      // `found` is copied from the host's own selector text, so it is already a valid class token.
+      const own = `:is(.${found}, ${anchor})`;
+      return last ? `${own}:is([class="${found}"], [class$=" ${found}"])` : own;
+    },
+  );
 }
 
 // Backslashes, quotes and line breaks would end a CSS string; "<" could close the style element.

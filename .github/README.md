@@ -28,7 +28,7 @@
 }
 ```
 
-`<包>` 是去掉 `@deepseek-ai/dsh-client-` 的包名，`<模块>` 是样式文件相对 `src/client/` 的路径（去掉 `.module.css`）。找不到的组件不会生效。
+`<包>` 是去掉 `@deepseek-ai/dsh-client-` 的包名，`<模块>` 是样式文件相对 `src/client/` 的路径（去掉 `.module.css`）。找不到的组件不会生效。写成 `:dsh-last(…)` 时，只选中没有被其他组件追加样式的元素，例如普通按钮。
 
 ## 自定义 JS
 

@@ -244,6 +244,22 @@ test('a background image brings its layer and see-through columns', () => {
   assert.match(css, /filter: blur\(8px\);/);
   assert.match(css, /:dsh\(ui-layout\/AppFrame\.frame\)[^{]*\{\n  background: transparent;/);
   assert.match(css, /color-mix\(in srgb, var\(--dsw-alias-bg-base\) 60%, transparent\)/);
+  // Plugin pages and DSH's own pages open in place of the conversation and get the same cover.
+  assert.match(
+    css,
+    /ConversationRoot\.root\), :dsh\(ui-layout\/AppFrame\.mainPanel\)\[data-global-panel\] \{\n  background: color-mix/,
+  );
+});
+
+test('button sizes leave alone buttons another component restyles', () => {
+  const variables = {
+    '--custom-themes-button-height': '32px',
+    '--custom-themes-small-button-height': '26px',
+    '--custom-themes-button-padding': '12px',
+  };
+  const css = compile(settings({ variables }));
+  assert.doesNotMatch(css, /:dsh\(ui-primitives\/Button\.(md|sm)\)/);
+  assert.equal(css.match(/:dsh-last\(ui-primitives\/Button\.(md|sm)\)/g).length, 3);
 });
 
 test('an image address that could leave its url() is refused', async (t) => {

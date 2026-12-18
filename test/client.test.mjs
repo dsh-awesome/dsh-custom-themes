@@ -108,6 +108,15 @@ test('the client replaces the embedded copy and resolves host classes', async (t
   assert.equal(own(head).textContent, ':is(.B-2tda_primary, #dsh-custom-themes) { color: blue }');
 });
 
+test('a last-class selector matches only elements that end with that host class', async (t) => {
+  const { head } = setup(t, { css: ':dsh-last(ui-primitives/Button.primary) { x: y }' });
+  await flush();
+  assert.equal(
+    own(head).textContent,
+    ':is(.B-2tda_primary, #dsh-custom-themes):is([class="B-2tda_primary"], [class$=" B-2tda_primary"]) { x: y }',
+  );
+});
+
 test('a module that is not on the page matches nothing', async (t) => {
   const { head } = setup(t, { css: ':dsh(ui-primitives/Missing.button), :dsh(ui-primitives/Button.missing) { x: y }' });
   await flush();
