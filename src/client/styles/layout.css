@@ -1,0 +1,504 @@
+/* The host's General page: 8px above the title and 24px between it and the content. */
+.dsh-custom-themes {
+  display: grid;
+  gap: 24px;
+  padding-block: 8px;
+  min-width: 0;
+}
+
+.dsh-custom-themes-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+
+  & h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 28px;
+    font-weight: 500;
+  }
+}
+
+.dsh-custom-themes-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+
+  & > span {
+    color: var(--dsw-alias-label-secondary);
+    font: var(--dsw-font-xs-13);
+  }
+  & > button {
+    white-space: nowrap;
+  }
+}
+
+/* The host's access address card in Settings → Remote connection. */
+.dsh-custom-themes-card {
+  container-type: inline-size;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.dsh-custom-themes-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+
+  & > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  & h3 {
+    margin: 0;
+    font: var(--dsw-font-s-strong-14);
+  }
+  & p {
+    margin: 0;
+    color: var(--dsw-alias-label-secondary);
+    font: var(--dsw-font-xs-13);
+  }
+  & > button {
+    flex: none;
+  }
+}
+
+/* Preset cards follow the host's Appearance cards. */
+.dsh-custom-themes-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.dsh-custom-themes-preset {
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 0.5px solid transparent;
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-s-14);
+  text-align: center;
+  cursor: pointer;
+
+  &[aria-checked='true'] {
+    background: var(--dsw-alias-appearance-selected-fill);
+    border-color: var(--dsw-alias-appearance-selected-border);
+  }
+  &:focus-visible {
+    outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  }
+}
+
+@media (hover: hover) {
+  .dsh-custom-themes-preset:hover:not([aria-checked='true']) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.dsh-custom-themes-preset-colours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 40px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+}
+
+.dsh-custom-themes-swatches {
+  display: flex;
+
+  & > span {
+    flex: 1;
+  }
+}
+
+/* Settings rows: the label column on the left, the control on the right. */
+.dsh-custom-themes-rows {
+  display: grid;
+}
+
+.dsh-custom-themes-row {
+  display: grid;
+  grid-template-columns: minmax(0, 140px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 12px 0;
+
+  & + & {
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+  &:first-child {
+    padding-top: 0;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+  & > span {
+    padding-top: 4px;
+    color: var(--dsw-alias-label-primary);
+    font: var(--dsw-font-xs-13);
+  }
+  & > div {
+    min-width: 0;
+  }
+}
+
+.dsh-custom-themes-image {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dsh-custom-themes-thumb {
+  box-sizing: border-box;
+  flex: none;
+  width: 96px;
+  height: 64px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
+
+  & > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+.dsh-custom-themes-image-controls {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dsh-custom-themes-image-actions,
+.dsh-custom-themes-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dsh-custom-themes-choices > [aria-checked='true'] {
+  background: var(--dsw-alias-appearance-selected-fill);
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-appearance-selected-border);
+}
+
+.dsh-custom-themes-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+
+  & > input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--dsw-alias-state-business-primary);
+  }
+  & > input:disabled {
+    opacity: 0.4;
+  }
+  & > output {
+    flex: none;
+    min-width: 40px;
+    color: var(--dsw-alias-label-secondary);
+    font: var(--dsw-font-xs-13);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}
+
+.dsh-custom-themes-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+
+  & > .dsh-custom-themes-field {
+    flex: 1;
+  }
+}
+
+.dsh-custom-themes-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+/* The sidebar's brand seats: DSH sizes the mark at 24px high and styles the name. */
+.dsh-custom-themes-brand-mark {
+  display: block;
+  max-width: 160px;
+  object-fit: contain;
+}
+
+/* The collapsed rail shows the mark inside its 36px toggle, so a wide logo is cut to a square. */
+[data-sidebar-toggle] .dsh-custom-themes-brand-mark {
+  width: 24px;
+  object-fit: cover;
+}
+
+/* The host's name box is a centred flex row, so the name shrinks there and ends in an ellipsis. */
+.dsh-custom-themes-brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  /* DSH's wordmark draws its badge inside the SVG as a 14px plate with 2px corners, in the primary
+     ink with inverted caps; there is no class to reuse, so this repeats that geometry. */
+  &[data-badge] {
+    box-sizing: border-box;
+    padding: 0 4px;
+    border-radius: 2px;
+    background: var(--dsw-alias-label-primary);
+    color: var(--dsw-alias-label-primary-inverted);
+    font: var(--dsw-font-xxxs-strong-11);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+}
+
+/* Groups of rows, split by the card's divider. */
+.dsh-custom-themes-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+
+  & + & {
+    padding-top: 16px;
+    border-top: 0.5px solid var(--dsw-alias-border-l2);
+  }
+  & > h4 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    color: var(--dsw-alias-label-primary);
+    font: var(--dsw-font-xs-strong-13);
+  }
+  & > h4 > span {
+    color: var(--dsw-alias-state-business-primary);
+    font: var(--dsw-font-xxs-12);
+  }
+}
+
+.dsh-custom-themes-variables {
+  display: grid;
+  gap: 8px;
+}
+
+.dsh-custom-themes-variable {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+
+  & > [role='columnheader'] {
+    color: var(--dsw-alias-label-tertiary);
+    font: var(--dsw-font-xxs-12);
+  }
+  & > .dsh-custom-themes-invalid {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The name people read, with the variable underneath for custom CSS. */
+.dsh-custom-themes-variable-name {
+  display: grid;
+  min-width: 0;
+
+  & > span {
+    overflow: hidden;
+    color: var(--dsw-alias-label-primary);
+    font: var(--dsw-font-xs-13);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & > code {
+    overflow: hidden;
+    color: var(--dsw-alias-label-tertiary);
+    font: var(--dsw-font-xxxs-11);
+    font-family: var(--ds-font-family-code);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.dsh-custom-themes-value {
+  position: relative;
+  display: flex;
+  min-width: 0;
+
+  /* One value for both schemes spans both columns. */
+  &[data-wide] {
+    grid-column: span 2;
+  }
+}
+
+.dsh-custom-themes-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  border-radius: var(--dsw-radius-sm);
+
+  & input {
+    font: var(--dsw-font-xs-13);
+    font-family: var(--ds-font-family-code);
+  }
+  &:has(input[aria-invalid='true']) {
+    border-color: var(--dsw-alias-state-error-primary);
+  }
+}
+
+/* The swatch sits inside the field, before the value. */
+.dsh-custom-themes-swatch {
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: 7px;
+  z-index: 1;
+  width: 14px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-xs);
+  pointer-events: none;
+
+  & + .dsh-custom-themes-field {
+    padding-inline-start: 28px;
+  }
+}
+
+.dsh-custom-themes-icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-custom-themes-code {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  padding: 10px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+  font-family: var(--ds-font-family-code);
+  resize: vertical;
+  tab-size: 2;
+
+  &::placeholder {
+    color: var(--dsw-alias-label-tertiary);
+  }
+  &:focus {
+    outline: none;
+    border-color: var(--dsw-alias-state-business-primary);
+  }
+}
+
+/* A name is prose, not a value: it keeps the interface font. */
+.dsh-custom-themes-plain input {
+  font-family: var(--dsw-font-family);
+}
+
+@media (pointer: coarse) {
+  .dsh-custom-themes-code,
+  .dsh-custom-themes-field input {
+    font-size: 16px;
+  }
+}
+
+.dsh-custom-themes-footnote,
+.dsh-custom-themes-notice {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-xs-13);
+}
+
+.dsh-custom-themes-footnote {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* A value the field cannot take is the host's row-level error: 12/18 under the control. */
+.dsh-custom-themes-invalid {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  font: var(--dsw-font-xxs-12);
+  overflow-wrap: anywhere;
+}
+
+.dsh-custom-themes-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+
+  & > svg {
+    flex: none;
+    color: var(--dsw-alias-state-error-primary);
+  }
+  & > p {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--dsw-alias-label-secondary);
+    font: var(--dsw-font-xs-13);
+  }
+}
+
+.dsh-custom-themes-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+
+/* The host stacks the card's rows below 480px. */
+@container (max-width: 480px) {
+  .dsh-custom-themes-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .dsh-custom-themes-name {
+    flex-wrap: wrap;
+  }
+  .dsh-custom-themes-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .dsh-custom-themes-variable {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+
+    & > :first-child {
+      grid-column: 1 / -1;
+    }
+    & > [role='columnheader']:first-child {
+      display: none;
+    }
+  }
+}

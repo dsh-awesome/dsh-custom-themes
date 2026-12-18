@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
+import vm from 'node:vm';
+
+const code = readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8');
+
+function style(dataset, text) {
+  return { tagName: 'STYLE', dataset: { ...dataset }, textContent: text };
+}
+
+const noBrand = { image: '', name: '', hideName: false, nameStyle: 'badge' };
+
+const noHero = { image: '', headline: '', hideCode: false };
+
+function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand, hero = noHero, search = '' } = {}) {
+  const head = [];
+  const remove = (element) => head.splice(head.indexOf(element), 1);
+  const add = (element) => head.push(Object.assign(element, { remove: () => remove(element) }));
+  // What the index embedded, and a host module style as the renderer mounts it.
+  add(style({}, '/* dsh-custom-themes */\nbody { --boot: 1 }'));
+  add(
+    style(
+      { plugin: '@deepseek-ai/dsh-client-ui-primitives', path: 'src/client/Button.module.css' },
+      '.B-2tda_button{gap:4px}.B-2tda_primary{color:red}',
+    ),
+  );
+  const requests = [];
+  const document = {
+    baseURI: 'http://localhost/dsh/',
+    documentElement: { lang: 'en' },
+    head: { append: add, querySelectorAll: () => [...head] },
+    querySelectorAll: (selector) =>
+      head.filter((element) => selector !== 'style[data-plugin][data-path]' || element.dataset.path),
+    createElement: () => style({}, ''),
+  };
+  const state = {
+    settings: {
+      variables: {},
+      backdrop: { image: '', fit: 'cover', blur: 0, opacity: 80 },
+      brand,
+      hero,
+      css: { enabled: true, text: css },
+      js,
+    },
+    revision: 'r1',
+    css,
+  };
+  const disposers = [];
+  const views = new Map();
+  const sandbox = {
+    window: {
+      __ModuleLoader__: {
+        load(def) {
+          sandbox.plugin = def.factory((id) => (id === 'react' ? {} : new Proxy({}, { get: (_, key) => key })));
+        },
+      },
+    },
+    document,
+    location: { search },
+    URL,
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    console,
+    calls: [],
+    async fetch(url, init) {
+      requests.push({ url: String(url), init });
+      return { ok: true, json: async () => state };
+    },
+  };
+  vm.runInNewContext(code, sandbox);
+  sandbox.plugin.apply({
+    locale: { getSnapshot: () => ({ active: 'en' }), subscribe: () => () => {} },
+    slots: {
+      inject: (_, register) => register(),
+      register: (options, view) => {
+        views.set(options.name, { ...options, view });
+        return () => views.delete(options.name);
+      },
+    },
+    effect: (register) => disposers.push(register()),
+  });
+  t.after(() => disposers.forEach((dispose) => dispose()));
+  return { head, requests, views, sandbox, stop: () => disposers.splice(0).forEach((dispose) => dispose()) };
+}
+
+const own = (head) => head.find((element) => 'customThemes' in element.dataset);
+
+test('settings are read relative to the document', async (t) => {
+  const { requests } = setup(t);
+  await flush();
+  assert.equal(requests[0].url, 'http://localhost/dsh/api/dsh-custom-themes/settings');
+  assert.equal(requests[0].init.method, 'GET');
+});
+
+test('the client replaces the embedded copy and resolves host classes', async (t) => {
+  const { head } = setup(t, { css: ':dsh(ui-primitives/Button.primary) { color: blue }' });
+  assert.ok(head.some((element) => element.textContent.startsWith('/* dsh-custom-themes */')));
+  await flush();
+  assert.ok(!head.some((element) => element.textContent.startsWith('/* dsh-custom-themes */')));
+  assert.equal(own(head).textContent, ':is(.B-2tda_primary, #dsh-custom-themes) { color: blue }');
+});
+
+test('a module that is not on the page matches nothing', async (t) => {
+  const { head } = setup(t, { css: ':dsh(ui-primitives/Missing.button), :dsh(ui-primitives/Button.missing) { x: y }' });
+  await flush();
+  assert.equal(own(head).textContent, ':not(*), :not(*) { x: y }');
+});
+
+test('custom JS runs once enabled and is cleaned up on unload', async (t) => {
+  const { sandbox, stop } = setup(t, {
+    js: { enabled: true, text: 'calls.push("run"); dsh.onDispose(() => calls.push("dispose"));' },
+  });
+  await flush();
+  assert.deepEqual(sandbox.calls, ['run']);
+  stop();
+  assert.deepEqual(sandbox.calls, ['run', 'dispose']);
+});
+
+test('disabled custom JS does not run', async (t) => {
+  const { sandbox } = setup(t, { js: { enabled: false, text: 'calls.push("run")' } });
+  await flush();
+  assert.deepEqual(sandbox.calls, []);
+});
+
+test('safe mode applies nothing and drops the embedded copy', async (t) => {
+  const { head, sandbox } = setup(t, {
+    css: 'body { color: red }',
+    js: { enabled: true, text: 'calls.push("run")' },
+    search: '?dsh-safe-theme',
+  });
+  await flush();
+  assert.equal(own(head), undefined);
+  assert.ok(!head.some((element) => element.textContent.startsWith('/* dsh-custom-themes */')));
+  assert.deepEqual(sandbox.calls, []);
+});
+
+test('the settings section and the plugin page are registered', (t) => {
+  const { views } = setup(t);
+  assert.deepEqual(
+    [...views.keys()],
+    ['settings.section', 'settings.section.icon', 'plugins.bundle.config', 'plugins.row.config'],
+  );
+});
+
+test('the logo seats are taken only while the settings replace them', async (t) => {
+  const plain = setup(t);
+  await flush();
+  assert.ok(!plain.views.has('sidebar.brand.mark') && !plain.views.has('sidebar.brand.name'));
+
+  const custom = setup(t, {
+    brand: { image: 'https://example.com/logo.png', name: '', hideName: false, nameStyle: 'badge' },
+  });
+  assert.ok(!custom.views.has('sidebar.brand.mark'));
+  await flush();
+  // Below DSH's own brand at 0, so this one wins.
+  assert.equal(custom.views.get('sidebar.brand.mark').priority, -5);
+  // DSH's name goes with DSH's mark.
+  assert.equal(custom.views.get('sidebar.brand.name').priority, -5);
+  custom.stop();
+  assert.ok(!custom.views.has('sidebar.brand.mark') && !custom.views.has('sidebar.brand.name'));
+});
+
+test('safe mode keeps the DSH logo', async (t) => {
+  const { views } = setup(t, {
+    brand: { image: '', name: 'Mine', hideName: false, nameStyle: 'badge' },
+    search: '?dsh-safe-theme',
+  });
+  await flush();
+  assert.ok(!views.has('sidebar.brand.name'));
+});
+
+test('the home icon seat is taken only while a home icon is set', async (t) => {
+  const plain = setup(t);
+  await flush();
+  assert.ok(!plain.views.has('conversation.hero.brand.mark'));
+  const custom = setup(t, { hero: { image: 'https://example.com/icon.png', headline: '', hideCode: false } });
+  await flush();
+  assert.equal(custom.views.get('conversation.hero.brand.mark').priority, -5);
+});
