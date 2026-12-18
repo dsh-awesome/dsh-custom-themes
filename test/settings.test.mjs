@@ -267,6 +267,11 @@ test('a background image brings its layer and see-through columns', () => {
     css,
     /ConversationRoot\.root\), :dsh\(ui-layout\/AppFrame\.mainPanel\)\[data-global-panel\] \{\n  background: color-mix/,
   );
+  // A remote conversation sits inside a panel that already supplies the background.
+  assert.match(
+    css,
+    /AppFrame\.mainPanel\)\[data-global-panel\] :dsh\(ui-conversation\/skeleton\/ConversationRoot\.root\) \{\n  background: transparent;/,
+  );
 });
 
 test('button sizes leave alone buttons another component restyles', () => {

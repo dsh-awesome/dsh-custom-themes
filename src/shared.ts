@@ -246,18 +246,17 @@ export function backdropCss({ image, fit, blur, opacity }: Backdrop) {
   ];
   if (blur) layer.push(`filter: blur(${blur}px)`);
   const tint = (colour: string) => `color-mix(in srgb, var(${colour}) ${opacity}%, transparent)`;
+  const conversation = ':dsh(ui-conversation/skeleton/ConversationRoot.root)';
+  const panel = ':dsh(ui-layout/AppFrame.mainPanel)[data-global-panel]';
   return (
     block(`${anyBody}::before`, layer) +
     block(':dsh(ui-layout/AppFrame.frame), :dsh(ui-layout/AppFrame.centerCol), :dsh(ui-sidebar/SidebarRoot.root)', [
       'background: transparent',
     ]) +
     block(':dsh(ui-layout/AppFrame.sidebarCol)', [`background: ${tint('--dsw-specific-sidebar-fill')}`]) +
-    // Other pages (plugins, automation tasks, plugin pages) open in the main panel in place of the
-    // conversation and get the same cover.
-    block(
-      ':dsh(ui-conversation/skeleton/ConversationRoot.root), :dsh(ui-layout/AppFrame.mainPanel)[data-global-panel]',
-      [`background: ${tint('--dsw-alias-bg-base')}`],
-    )
+    block(`${conversation}, ${panel}`, [`background: ${tint('--dsw-alias-bg-base')}`]) +
+    // The panel already paints the tint behind an embedded conversation and its header.
+    block(`${panel} ${conversation}`, ['background: transparent'])
   );
 }
 
