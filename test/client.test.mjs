@@ -90,15 +90,17 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
     },
   };
   vm.runInNewContext(code, sandbox);
+  const register = (options, view) => {
+    views.set(options.name, { ...options, view });
+    return () => views.delete(options.name);
+  };
   sandbox.plugin.apply({
+    [Symbol.for('cordis.root')]: { slots: { register } },
     uiWorkspace: { startSession: (id, options) => navigation.push({ id, ...options }) },
     locale: { getSnapshot: () => ({ active: 'en' }), subscribe: () => () => {} },
     slots: {
       inject: (_, register) => register(),
-      register: (options, view) => {
-        views.set(options.name, { ...options, view });
-        return () => views.delete(options.name);
-      },
+      register: (options, view) => register({ ...options, module: '@dsh-awesome/dsh-custom-themes' }, view),
     },
     effect: (register) => disposers.push(register()),
   });
@@ -163,23 +165,23 @@ test('disabled custom JS does not run', async (t) => {
 });
 
 test('safe mode applies nothing and drops the embedded copy', async (t) => {
-  const { head, sandbox } = setup(t, {
+  const { head, sandbox, views } = setup(t, {
     css: 'body { color: red }',
     js: { enabled: true, text: 'calls.push("run")' },
+    brand: { image: '', name: 'Mine', hideName: false, nameStyle: 'badge' },
     search: '?dsh-safe-theme',
   });
   await flush();
   assert.equal(own(head), undefined);
   assert.ok(!head.some((element) => element.textContent.startsWith('/* dsh-custom-themes */')));
   assert.deepEqual(sandbox.calls, []);
+  assert.ok(!views.has('sidebar.brand.name'));
 });
 
-test('the settings section and the plugin page are registered', (t) => {
+test('theme controls appear in Settings without a plugin form or component link', (t) => {
   const { views } = setup(t);
-  assert.deepEqual(
-    [...views.keys()],
-    ['settings.section', 'settings.section.icon', 'plugins.bundle.config', 'plugins.row.config'],
-  );
+  assert.deepEqual([...views.keys()], ['settings.section', 'settings.section.icon']);
+  assert.equal(views.get('settings.section').module, undefined);
 });
 
 test('the logo seats are taken only while the settings replace them', async (t) => {
@@ -200,15 +202,6 @@ test('the logo seats are taken only while the settings replace them', async (t) 
   assert.ok(!custom.views.has('sidebar.brand.mark') && !custom.views.has('sidebar.brand.name'));
 });
 
-test('safe mode keeps the DSH logo', async (t) => {
-  const { views } = setup(t, {
-    brand: { image: '', name: 'Mine', hideName: false, nameStyle: 'badge' },
-    search: '?dsh-safe-theme',
-  });
-  await flush();
-  assert.ok(!views.has('sidebar.brand.name'));
-});
-
 test('the home icon seat is taken only while a home icon is set', async (t) => {
   const plain = setup(t);
   await flush();
@@ -218,20 +211,17 @@ test('the home icon seat is taken only while a home icon is set', async (t) => {
   assert.equal(custom.views.get('conversation.hero.brand.mark').priority, -5);
 });
 
-test('creating with AI closes settings and appends an editable draft from both configuration surfaces', (t) => {
+test('creating with AI closes Settings and appends an editable draft', (t) => {
   const { views, navigation } = setup(t);
   const section = views.get('settings.section').view({ close: () => navigation.push('close') });
-  const page = views.get('plugins.row.config').view({ view: 'page' });
   assert.deepEqual(navigation, []);
   section.type(section.props).props.onCreate();
-  page.type(page.props).props.onCreate();
-  assert.equal(navigation.length, 3);
+  assert.equal(navigation.length, 2);
   assert.equal(navigation[0], 'close');
-  for (const { id, prompt, whenDraftExists } of navigation.slice(1)) {
-    assert.equal(id, undefined);
-    assert.equal(whenDraftExists, 'append');
-    assert.match(prompt, /custom_themes/);
-  }
+  const { id, prompt, whenDraftExists } = navigation[1];
+  assert.equal(id, undefined);
+  assert.equal(whenDraftExists, 'append');
+  assert.match(prompt, /custom_themes/);
 });
 
 test('a new revision updates open windows without rerunning unchanged JavaScript', async (t) => {

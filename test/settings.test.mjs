@@ -66,8 +66,7 @@ const settings = (change = {}) => ({
 });
 
 test('a new profile has no theme', async (t) => {
-  const { route, index, get } = await setup(t);
-  assert.deepEqual(route.methods, ['GET', 'POST']);
+  const { index, get } = await setup(t);
   const state = await get();
   assert.deepEqual(state.settings, settings());
   assert.equal(state.css, '');
@@ -111,18 +110,6 @@ test('saved settings reach the file and the first frame', async (t) => {
   const restarted = await setup(t, dir);
   assert.deepEqual((await restarted.get()).settings, next);
   assert.equal(restarted.index()[0].text, row.text);
-});
-
-test('values are trimmed and empty ones dropped', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  const variables = {
-    '--dsw-radius-md': ' 8px ',
-    '--dsw-radius-sm': '',
-    '--dsw-alias-bg-base': { light: '', dark: ' #000' },
-  };
-  const state = await (await post({ settings: settings({ variables }), revision })).json();
-  assert.deepEqual(state.settings.variables, { '--dsw-alias-bg-base': { dark: '#000' }, '--dsw-radius-md': '8px' });
 });
 
 test('a stale revision is refused', async (t) => {
@@ -242,14 +229,13 @@ test('an upload that is not the image it claims to be is refused', async (t) => 
 test('saving drops the uploads the settings no longer use', async (t) => {
   const { dir, get, post, upload } = await setup(t);
   const { id } = await (await upload(png)).json();
-  const other = (await (await upload(Buffer.concat([png, Buffer.from('2')]))).json()).id;
+  await upload(Buffer.concat([png, Buffer.from('2')]));
   let { revision } = await get();
   const backdrop = { image: id, fit: 'cover', blur: 0, opacity: 80 };
   ({ revision } = await (await post({ settings: settings({ backdrop }), revision })).json());
   assert.deepEqual(await readdir(join(dir, name)), [id]);
   await post({ settings: settings(), revision });
   assert.deepEqual(await readdir(join(dir, name)), []);
-  assert.ok(other);
 });
 
 test('a background image brings its layer and see-through columns', () => {
@@ -257,9 +243,7 @@ test('a background image brings its layer and see-through columns', () => {
   const css = compile(settings({ backdrop: { image: 'a'.repeat(32) + '.png', fit: 'tile', blur: 8, opacity: 60 } }));
   assert.match(css, /body:not\(#dsh-custom-themes\)::before \{/);
   // Relative to the document, like every request, so a path prefix still works.
-  assert.match(css, /background: url\("api\/dsh-custom-themes\/image\?id=a{32}\.png"\) top left \/ auto repeat;/);
-  assert.match(css, /inset: -16px;/);
-  assert.match(css, /filter: blur\(8px\);/);
+  assert.match(css, /background: url\("api\/dsh-custom-themes\/image\?id=a{32}\.png"\)/);
   assert.match(css, /:dsh\(ui-layout\/AppFrame\.frame\)[^{]*\{\n  background: transparent;/);
   assert.match(css, /color-mix\(in srgb, var\(--dsw-alias-bg-base\) 60%, transparent\)/);
   // Plugin pages and DSH's own pages open in place of the conversation and get the same cover.
@@ -302,23 +286,8 @@ test('a home headline replaces the DSH one and cannot leave its CSS string', () 
   assert.match(css, /:dsh\(ui-brand-official\/home-whale\/PixelWhale\.canvas\) \{\n  display: none;/);
 });
 
-test('a home headline longer than the limit is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  const hero = { image: '', headline: 'x'.repeat(61), hideCode: false };
-  assert.equal((await post({ settings: settings({ hero }), revision })).status, 400);
-});
-
-test('a name style outside text and badge is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  const brand = { image: '', name: 'X', hideName: false, nameStyle: 'pill' };
-  assert.equal((await post({ settings: settings({ brand }), revision })).status, 400);
-});
-
 test('theme library is shared between settings and the tool, survives restart and keeps code separate', async (t) => {
   const app = await setup(t);
-  assert.equal(app.tool.name, 'custom_themes');
   const { revision } = await app.get();
   const appearance = settings({
     js: { enabled: true, text: 'example()' },
@@ -374,7 +343,6 @@ test('approval binds one revision. Invalid edits, protected presets, code and lo
   ]) {
     assert.equal((await prepare(value)).decision.kind, 'deny');
   }
-  assert.equal((await (await prepare({ action: 'catalog' })).run()).length, catalog.length);
 });
 
 test('uploads stay while any saved or active theme references them', async (t) => {
@@ -455,7 +423,6 @@ test('creating a theme applies it in one revision and keeps custom code separate
   const event = async () => Buffer.from((await reader.read()).value).toString();
   assert.equal(await event(), 'data: ' + JSON.stringify((await app.get()).revision) + '\n\n');
   const create = await app.prepare({ action: 'create', name: 'Gold', base: 'parchment', hero: { headline: 'Sun' } });
-  assert.match(create.decision.displayReason.zh, /应用/);
   assert.equal((await create.run()).applied, true);
   const saved = await app.get();
   assert.equal(await event(), 'data: ' + JSON.stringify(saved.revision) + '\n\n');

@@ -1,6 +1,9 @@
 import type { ComponentType } from 'react';
 
+export const cordisRoot = Symbol.for('cordis.root');
+
 export interface ClientContext {
+  readonly [cordisRoot]: Pick<ClientContext, 'slots'>;
   uiWorkspace: {
     startSession(workspaceId: undefined, options: { prompt: string; whenDraftExists: 'append' }): void;
   };
@@ -9,11 +12,18 @@ export interface ClientContext {
     subscribe(notify: () => void): () => void;
   };
   slots: {
-    inject(slot: string, register: () => unknown): () => void;
+    inject(slot: string, register: () => () => void): () => void;
     register<P>(
-      options: { name: string; id?: string; key?: string; order?: number; priority?: number; label?: () => string },
+      options: {
+        name: string;
+        id?: string;
+        order?: number;
+        priority?: number;
+        registrant?: string;
+        label?: () => string;
+      },
       view: ComponentType<P>,
-    ): unknown;
+    ): () => void;
   };
   effect(register: () => () => void): void;
 }

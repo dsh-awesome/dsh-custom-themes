@@ -13,15 +13,7 @@ import { text } from '../locale';
 const cssSample = ':dsh(ui-primitives/Button.primary) {\n  border-radius: 999px;\n}';
 const jsSample = 'const timer = setInterval(() => {}, 1000);\ndsh.onDispose(() => clearInterval(timer));';
 
-export function Settings({
-  runtime,
-  heading = true,
-  onCreate,
-}: {
-  runtime: Runtime;
-  heading?: boolean;
-  onCreate(): void;
-}) {
+export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): void }) {
   const theme = useThemeSettings(runtime);
   const [confirming, setConfirming] = React.useState(false);
   const { settings } = theme;
@@ -30,7 +22,7 @@ export function Settings({
   return (
     <section className="dsh-custom-themes">
       <header className="dsh-custom-themes-title">
-        {heading && <h2>{text.title}</h2>}
+        <h2>{text.title}</h2>
         {settings && (
           <div className="dsh-custom-themes-actions">
             {theme.saved && <span role="status">{text.common.saved}</span>}

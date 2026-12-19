@@ -3,12 +3,10 @@ import { IconPersonalizationOutlineMedium } from '@deepseek-ai/dsh-client-ui-pri
 
 import { name, type ThemeSettings } from '../shared';
 import { Brand } from './components/Brand';
-import type { ClientContext } from './context';
+import { cordisRoot, type ClientContext } from './context';
 import { createRuntime } from './lib/runtime';
 import { bindLocale, localized, text } from './locale';
 import { Settings } from './pages/Settings';
-
-const packageName = '@dsh-awesome/' + name;
 
 // Single slots go to the lowest priority. DSH's own brand sits at 0; a shared-session viewer's
 // brand at -10 still wins over this one, since it shows whose session is being viewed.
@@ -21,23 +19,16 @@ export function apply(ctx: ClientContext) {
   const runtime = createRuntime();
   ctx.effect(() => runtime.start());
 
-  const start = () =>
-    ctx.uiWorkspace.startSession(undefined, { prompt: text.preset.prompt, whenDraftExists: 'append' });
-
-  // The plugins page draws its own title, so it gets the settings without the section heading.
-  const PluginConfig = localized(({ view }: { view: 'page' | 'summary' }) =>
-    view === 'page' ? <Settings runtime={runtime} heading={false} onCreate={start} /> : null,
-  );
-
+  // DSH links module-owned sections from Components. Register at the root, but let this plugin dispose the section.
   ctx.slots.inject('settings.section', () =>
-    ctx.slots.register(
-      { name: 'settings.section', id: name, order: 27, label: () => text.title },
+    ctx[cordisRoot].slots.register(
+      { name: 'settings.section', id: name, registrant: name, order: 27, label: () => text.title },
       localized(({ close }: { close(): void }) => (
         <Settings
           runtime={runtime}
           onCreate={() => {
             close();
-            start();
+            ctx.uiWorkspace.startSession(undefined, { prompt: text.preset.prompt, whenDraftExists: 'append' });
           }}
         />
       )),
@@ -64,11 +55,4 @@ export function apply(ctx: ClientContext) {
   // only a name of the user's own.
   brandSeat('sidebar.brand.name', 'name', ({ brand }) => Boolean(brand.image || brand.name) || brand.hideName);
   brandSeat('conversation.hero.brand.mark', 'hero', (settings) => Boolean(settings.hero.image));
-
-  ctx.slots.inject('plugins.bundle.config', () =>
-    ctx.slots.register({ name: 'plugins.bundle.config', key: packageName }, PluginConfig),
-  );
-  ctx.slots.inject('plugins.row.config', () =>
-    ctx.slots.register({ name: 'plugins.row.config', key: packageName + '#' + name }, PluginConfig),
-  );
 }
