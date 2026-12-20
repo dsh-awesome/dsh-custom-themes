@@ -6,7 +6,6 @@ import type { Runtime } from '../lib/runtime';
 interface Draft {
   settings: ThemeSettings;
   activeTheme?: string;
-  revision: string;
 }
 
 export function useThemeSettings(runtime: Runtime) {
@@ -24,14 +23,14 @@ export function useThemeSettings(runtime: Runtime) {
     const next = change(settings);
     const clean = parseSettings(next);
     const same = choice === state.activeTheme && JSON.stringify(clean) === JSON.stringify(state.settings);
-    setDraft(same ? undefined : { settings: next, activeTheme: choice, revision: draft?.revision ?? state.revision });
+    setDraft(same ? undefined : { settings: next, activeTheme: choice });
     setSaved(false);
   }
 
   async function save() {
     if (!draft || typeof parsed !== 'object' || saving) return;
     setSaving(true);
-    const ok = await runtime.save({ settings: parsed, activeTheme }, draft.revision);
+    const ok = await runtime.save({ settings: parsed, activeTheme });
     setSaving(false);
     if (ok) {
       setDraft(undefined);
@@ -39,17 +38,13 @@ export function useThemeSettings(runtime: Runtime) {
     }
   }
 
-  // A live update must not silently give an older draft permission to overwrite it.
   async function retry() {
-    if (!(await runtime.load())) return;
-    const revision = runtime.getSnapshot().state?.revision;
-    if (revision) setDraft((current) => current && { ...current, revision });
+    await runtime.load();
   }
 
   return {
     settings,
     activeTheme,
-    revision: state?.revision,
     themes: state?.themes ?? [],
     presetVariables: state?.presetVariables ?? {},
     async changeTheme(change: ThemeChange) {
@@ -60,14 +55,13 @@ export function useThemeSettings(runtime: Runtime) {
         const { backdrop, brand, hero } = draft.settings;
         change = { ...change, draftImages: [backdrop.image, brand.image, hero.image] };
       }
-      const ok = await runtime.save({ change }, draft?.revision ?? state?.revision);
-      const current = runtime.getSnapshot().state;
-      if (ok && draft && current) {
+      const ok = await runtime.save({ change });
+      if (ok && draft) {
         const next =
           change.action === 'variables' && change.name === activeTheme
             ? { ...draft.settings, variables: change.variables }
             : draft.settings;
-        setDraft({ ...draft, settings: next, revision: current.revision });
+        setDraft({ ...draft, settings: next });
       }
       setSaving(false);
       return ok;
@@ -77,7 +71,7 @@ export function useThemeSettings(runtime: Runtime) {
     safeMode: snapshot.safeMode,
     scriptError: snapshot.scriptError,
     error,
-    retry: error === 'conflict' || error === 'network' || error === 'read' ? retry : undefined,
+    retry: error === 'network' || error === 'read' ? retry : undefined,
     dirty: !!draft,
     invalid: typeof parsed === 'string',
     saving,

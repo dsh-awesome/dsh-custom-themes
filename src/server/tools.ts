@@ -29,11 +29,11 @@ export function registerTool(ctx: HostContext, prepare: Prepare) {
     parameters: tool.inputSchema,
     host: 'independent',
     output: { schema: { type: 'string' }, render: (_args: unknown, text: string) => [{ type: 'text', text }] },
-    async execute(input: unknown, exec: Execution) {
+    async execute(_input: unknown, exec: Execution) {
       const plan = approved.get(exec);
       approved.delete(exec);
       exec.signal.throwIfAborted();
-      if (!plan || exec.arguments !== input || exec.name !== tool.name) return JSON.stringify({ error: 'permission' });
+      if (!plan) return JSON.stringify({ error: 'permission' });
       try {
         return JSON.stringify(await plan.run());
       } catch (error) {

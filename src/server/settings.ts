@@ -37,8 +37,9 @@ function parsePresets(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   const overrides: Saved['presetVariables'] = {};
   for (const [id, values] of Object.entries(input)) {
+    if (!presets.some((preset) => preset.id === id)) continue;
     const variables = cleanVariables(values);
-    if (!variables || !presets.some((preset) => preset.id === id)) return;
+    if (!variables) return;
     overrides[id] = variables;
   }
   return overrides;
@@ -88,24 +89,23 @@ async function read(file: string): Promise<Saved> {
     const settings = parseSettings(data?.settings);
     const themes = parseThemes(data?.themes ?? []);
     const presetVariables = parsePresets(data?.presetVariables ?? {});
-    if (typeof settings === 'object' && themes && presetVariables && typeof data.revision === 'string') {
+    if (typeof settings === 'object' && themes && presetVariables) {
       const content = { settings, themes, presetVariables };
-      return { ...content, activeTheme: activeName(content, data.activeTheme), revision: data.revision };
+      return { ...content, activeTheme: activeName(content, data.activeTheme) };
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...initial, revision: 'new' };
-    if (!(error instanceof SyntaxError)) return { ...initial, revision: 'read', issue: 'read' };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...initial };
+    if (!(error instanceof SyntaxError)) return { ...initial, issue: 'read' };
   }
-  return { ...initial, revision: 'invalid', issue: 'invalid' };
+  return { ...initial, issue: 'invalid' };
 }
 
 async function write(file: string, content: Contents): Promise<Saved> {
-  const next = { ...content, revision: randomUUID() };
-  const temp = file + '.' + next.revision + '.tmp';
+  const temp = file + '.' + randomUUID() + '.tmp';
   try {
-    await writeFile(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    await writeFile(temp, JSON.stringify(content, null, 2) + '\n');
     await rename(temp, file);
-    return next;
+    return content;
   } catch (error) {
     await unlink(temp).catch(() => {});
     throw error;
@@ -134,7 +134,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
   let queue: Promise<unknown> = Promise.resolve();
   const watchers = new Set<(close?: boolean) => void>();
 
-  // Send only a revision, including on reconnect. Settings still go through the normal GET.
+  // Broadcast change notifications without settings; clients still fetch via the normal GET.
   function watch(signal: AbortSignal) {
     let detach: () => void;
     const stream = new ReadableStream<Uint8Array>({
@@ -145,7 +145,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         };
         const notify = (done = false) => {
           if (done) return close();
-          controller.enqueue(Buffer.from(`data: ${JSON.stringify(saved.revision)}\n\n`));
+          controller.enqueue(Buffer.from('data: changed\n\n'));
         };
         detach = () => {
           watchers.delete(notify);
@@ -154,7 +154,6 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         if (signal.aborted) return close();
         watchers.add(notify);
         signal.addEventListener('abort', close);
-        notify();
       },
       cancel: () => detach(),
     });
@@ -163,14 +162,12 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
     });
   }
 
-  // A pending approval must never overwrite a newer edit from another window or tool.
   function save(
-    input: { revision: unknown; settings?: unknown; change?: ThemeChange; activeTheme?: unknown },
+    input: { settings?: unknown; change?: ThemeChange; activeTheme?: unknown },
     { upload, apply }: { upload?: () => Promise<void>; apply?: Appearance } = {},
   ) {
     const result = queue.then(async (): Promise<SettingsError | undefined> => {
       if (saved.issue === 'read') return 'read';
-      if (input.revision !== saved.revision) return 'conflict';
       const { change } = input;
       if (change && (saved.issue || input.settings !== undefined)) return 'invalid';
       const settings = change ? saved.settings : parseSettings(input.settings);
@@ -235,8 +232,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         const input = await request.json().catch(() => null);
         if (!input || typeof input !== 'object') return failure('invalid');
         const error = await save(input);
-        if (error)
-          return failure(error, error === 'conflict' ? 409 : error === 'read' || error === 'write' ? 500 : 400);
+        if (error) return failure(error, error === 'read' || error === 'write' ? 500 : 400);
       }
       return Response.json({ ...saved, css: compile(saved.settings) }, { headers });
     },

@@ -44,7 +44,6 @@ function setup(t, { css = '', js = { enabled: false, text: '' }, brand = noBrand
       css: { enabled: true, text: css },
       js,
     },
-    revision: 'r1',
     css,
   };
   const disposers = [];
@@ -224,19 +223,16 @@ test('creating with AI closes Settings and appends an editable draft', (t) => {
   assert.match(prompt, /custom_themes/);
 });
 
-test('a new revision updates open windows without rerunning unchanged JavaScript', async (t) => {
-  const { sandbox, head, requests, state, views, stop } = setup(t, {
+test('a change event updates open windows without rerunning unchanged JavaScript', async (t) => {
+  const { sandbox, head, state, views, stop } = setup(t, {
     js: { enabled: true, text: 'calls.push("loaded")' },
   });
   await flush();
   const events = sandbox.events;
   assert.equal(events.url, 'http://localhost/dsh/api/dsh-custom-themes/settings?watch=1');
-  events.onmessage({ data: JSON.stringify(state.revision) });
-  assert.equal(requests.length, 1);
-  state.revision = 'r2';
   state.css = 'body { color: orange }';
   state.settings.brand = { ...noBrand, name: 'Example' };
-  events.onmessage({ data: JSON.stringify(state.revision) });
+  events.onmessage({ data: 'changed' });
   await flush();
   assert.equal(own(head).textContent, state.css);
   assert.ok(views.has('sidebar.brand.name'));

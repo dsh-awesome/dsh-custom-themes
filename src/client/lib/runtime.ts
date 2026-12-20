@@ -25,9 +25,8 @@ export interface RuntimeSnapshot {
 export type Runtime = ReturnType<typeof createRuntime>;
 
 type Update = { settings: ThemeSettings; activeTheme?: string } | { change: ThemeChange };
-type SaveRequest = { revision: string } & Update;
 
-async function request(signal: AbortSignal, body?: SaveRequest) {
+async function request(signal: AbortSignal, body?: Update) {
   // Relative to the document so a deployment under a path prefix still reaches DSH.
   const response = await fetch(new URL(settingsPath.slice(1), document.baseURI), {
     method: body ? 'POST' : 'GET',
@@ -93,7 +92,7 @@ export function createRuntime() {
   let style: HTMLStyleElement | undefined;
   let script: { text: string; dispose(): void } | undefined;
   let pending: AbortController | undefined;
-  let announced: string | undefined;
+  let stale = false;
 
   function set(next: Partial<RuntimeSnapshot>) {
     snapshot = { ...snapshot, ...next };
@@ -161,7 +160,7 @@ export function createRuntime() {
     runScript();
   }
 
-  async function send(body?: SaveRequest) {
+  async function send(body?: Update) {
     if (pending && !body) return false;
     pending?.abort();
     const controller = new AbortController();
@@ -185,8 +184,8 @@ export function createRuntime() {
       clearTimeout(timer);
       if (pending === controller) {
         pending = undefined;
-        const refresh = announced && announced !== snapshot.state?.revision;
-        announced = undefined;
+        const refresh = stale;
+        stale = false;
         if (refresh && !snapshot.error) void send();
       }
     }
@@ -220,8 +219,8 @@ export function createRuntime() {
         dispose?.();
       };
     },
-    save(update: Update, revision = snapshot.state?.revision) {
-      return revision ? send({ ...update, revision }) : Promise.resolve(false);
+    save(update: Update) {
+      return send(update);
     },
     start() {
       if (safeMode) removeBootCopy();
@@ -231,10 +230,9 @@ export function createRuntime() {
         events?.close();
         if (document.hidden) return;
         events = new EventSource(new URL(settingsPath.slice(1) + '?watch=1', document.baseURI));
-        events.onmessage = ({ data }) => {
-          const revision = JSON.parse(data);
-          if (pending) announced = revision;
-          else if (revision !== snapshot.state?.revision) void send();
+        events.onmessage = () => {
+          if (pending) stale = true;
+          else void send();
         };
       }
       watch();
@@ -250,7 +248,7 @@ export function createRuntime() {
         events?.close();
         pending?.abort();
         pending = undefined;
-        announced = undefined;
+        stale = false;
         script?.dispose();
         script = undefined;
         style?.remove();

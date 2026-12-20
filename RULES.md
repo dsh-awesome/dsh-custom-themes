@@ -12,7 +12,7 @@
 ## 接口与协议
 
 - HTTP 路由：
-  - `/api/dsh-custom-themes/settings`：`GET` 读取、`POST` 保存（`revision` 防覆盖）、`?watch=1` 跨窗口同步（页面隐藏时管理事件流，更新时保护未保存草稿）。
+  - `/api/dsh-custom-themes/settings`：`GET` 读取、`POST` 保存、`?watch=1` 跨窗口通知。收到变更后重新读取设置，保留未保存草稿，保存时以最后一次写入为准。
   - `/api/dsh-custom-themes/image`：`POST` 上传（最大 20 MB，按文件头校验），`GET`/`HEAD` 按 `?id=` 读取，响应带 `nosniff` 与 `sandbox` CSP（防止单独打开的 SVG 在 DSH 源执行脚本）。
   - `POST` 须带 `X-DSH-Custom-Themes: 1`。
 - 智能体与 MCP：工具 `custom_themes` 管理主题、变量与图片，自定义 CSS/JS 单独管理；外部 MCP 路径 `/api/dsh-custom-themes/mcp` 须带 DSH 登录凭据与 `X-DSH-Custom-Themes: 1`。

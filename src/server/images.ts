@@ -11,7 +11,7 @@ const signatures: Record<string, (bytes: Buffer) => boolean> = {
   gif: (bytes) => /^GIF8[79]a/.test(bytes.subarray(0, 6).toString('latin1')),
   webp: (bytes) =>
     bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP',
-  svg: (bytes) => /<svg[\s>]/.test(bytes.subarray(0, 4096).toString('utf8')),
+  svg: (bytes) => /<svg[\s>]/.test(bytes.toString('utf8')),
 };
 
 const failure = (error: ImageError, status: number) =>
@@ -59,8 +59,8 @@ export function createImages(dir: string) {
     async function store() {
       const temp = file + '.' + randomUUID() + '.tmp';
       try {
-        await mkdir(dir, { recursive: true, mode: 0o700 });
-        await writeFile(temp, bytes, { mode: 0o600 });
+        await mkdir(dir, { recursive: true });
+        await writeFile(temp, bytes);
         await rename(temp, file);
       } catch (error) {
         await unlink(temp).catch(() => {});

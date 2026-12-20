@@ -20,7 +20,6 @@ const zh = {
     cancel: '取消',
     close: '关闭',
     retry: '重试',
-    reload: '重新加载',
     light: '浅色',
     dark: '深色',
   },
@@ -81,7 +80,6 @@ const zh = {
   variables: {
     title: (name: string) => `编辑“${name}”的变量`,
     restore: '还原预设',
-    stale: '主题已更新，请关闭后重新编辑',
     hint: '浅色和深色模式可以分别配色，留空则沿用灰字显示的 DSH 默认值。',
     name: '名称',
     fallback: (value: string) => `DSH 默认值：${value}`,
@@ -116,7 +114,6 @@ const zh = {
   errors: {
     invalid: '设置格式无效，请检查后重试',
     size: '内容过长，请精简后重试',
-    conflict: '设置已在其他窗口更改，请重新加载',
     read: '无法读取设置文件，请检查文件权限',
     write: '保存失败，请检查文件权限',
     network: '无法连接 DSH，请重试',
@@ -143,7 +140,6 @@ const en: typeof zh = {
     cancel: 'Cancel',
     close: 'Close',
     retry: 'Retry',
-    reload: 'Reload',
     light: 'Light',
     dark: 'Dark',
   },
@@ -205,7 +201,6 @@ const en: typeof zh = {
   variables: {
     title: (name) => `Edit variables for “${name}”`,
     restore: 'Reset preset',
-    stale: 'This theme changed. Close and reopen the editor.',
     hint: 'Leave a field empty to keep the DSH default shown in gray. Colors have a light and a dark value.',
     name: 'Name',
     fallback: (value) => `DSH default: ${value}`,
@@ -241,7 +236,6 @@ const en: typeof zh = {
   errors: {
     invalid: 'These settings are not valid. Check them and try again.',
     size: 'This is too long. Shorten it and try again.',
-    conflict: 'Settings changed in another window. Reload to continue.',
     read: 'Could not read the settings file. Check file permissions.',
     write: 'Could not save. Check file permissions.',
     network: 'Could not reach DSH. Try again.',

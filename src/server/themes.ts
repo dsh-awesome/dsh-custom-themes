@@ -111,11 +111,13 @@ function edit(base: Appearance, patch: Record<string, unknown>) {
 }
 
 function decode(input: unknown) {
-  check(typeof input === 'string' && input.length <= Math.ceil(limits.image / 3) * 4 + 64);
+  check(typeof input === 'string' && input.length <= Math.ceil(limits.image / 3) * 4 + 256);
   if (input.trimStart().startsWith('<svg')) return { bytes: Buffer.from(input), type: 'image/svg+xml' };
-  const match = /^data:(image\/[a-z+]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(input);
+  const match = /^data:(image\/[a-z+]+)(?:;charset=[^;,]+)?;base64,([\s\S]+)$/i.exec(input);
   check(match, 'Provide an image data URL or SVG.');
-  return { bytes: Buffer.from(match[2], 'base64'), type: match[1] };
+  const data = match[2].replace(/\s+/g, '');
+  check(data.length > 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(data), 'Provide an image data URL or SVG.');
+  return { bytes: Buffer.from(data, 'base64'), type: match[1].toLowerCase() };
 }
 
 export interface Plan {
@@ -127,7 +129,7 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
   return function prepare(input: unknown): Plan {
     check(object(input));
     const { action, name, ...args } = input;
-    const { themes, presetVariables, activeTheme, settings, revision, issue } = store.snapshot();
+    const { themes, presetVariables, activeTheme, settings, issue } = store.snapshot();
     check(!issue, 'Check the theme settings file before continuing.');
     function lookup(key: unknown) {
       check(typeof key === 'string');
@@ -139,7 +141,7 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
       return saved.appearance;
     }
     if (action === 'list' || action === 'catalog') {
-      check(name === undefined && !Object.keys(args).length);
+      check(name === undefined);
       return {
         run: async () =>
           action === 'list'
@@ -152,7 +154,6 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
       };
     }
     if (action === 'get') {
-      check(!Object.keys(args).length);
       const data = lookup(name);
       return { run: async () => data };
     }
@@ -168,12 +169,11 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
     let upload: (() => Promise<void>) | undefined;
     let prompt: Plan['prompt'];
     if (action === 'delete') {
-      check(!Object.keys(args).length);
       change = { action, name };
       prompt = { en: `Delete theme “${name}”?`, zh: `删除主题“${name}”？` };
     } else if (action === 'upload') {
-      const { target, image, ...extra } = args;
-      check(!Object.keys(extra).length && (target === 'background' || target === 'logo' || target === 'hero'));
+      const { target, image } = args;
+      check(target === 'background' || target === 'logo' || target === 'hero');
       const { bytes, type } = decode(image);
       const file = images.prepare(bytes, type);
       check(typeof file !== 'string', 'Invalid or oversized image.');
@@ -182,8 +182,6 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
       change = { action: 'edit', name, appearance: edit(lookup(name), patch) };
       if (active) apply = edit(appearance(settings), patch);
       upload = file.store;
-      const label = { background: '背景', logo: 'Logo', hero: '首页图标' }[target];
-      prompt = { en: `Replace the ${target} image for “${name}”?`, zh: `替换主题“${name}”的${label}？` };
     } else {
       check(action === 'create' || action === 'edit');
       const { base, ...patch } = args;
@@ -192,16 +190,12 @@ export function createThemes(store: Store, images: ReturnType<typeof createImage
       change = { action, name, appearance: edit(lookup(source === undefined ? 'default' : source), patch) };
       if (action === 'create') apply = change.appearance;
       else if (active) apply = edit(appearance(settings), patch);
-      prompt =
-        action === 'create'
-          ? { en: `Create and apply theme “${name}”?`, zh: `创建并应用主题“${name}”？` }
-          : { en: `Edit theme “${name}”?`, zh: `修改主题“${name}”？` };
     }
     return {
       prompt,
       async run() {
-        const error = await store.save({ revision, change }, { upload, apply });
-        check(!error, error === 'conflict' ? 'Themes changed. Read again before retrying.' : 'Unable to save theme.');
+        const error = await store.save({ change }, { upload, apply });
+        check(!error, 'Unable to save theme.');
         return { ok: true, action, name, applied: !!apply };
       },
     };

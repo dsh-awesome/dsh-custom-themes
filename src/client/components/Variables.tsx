@@ -125,11 +125,9 @@ interface Props {
 
 export function Variables({ theme, name, label, initial, original, onClose }: Props) {
   const [variables, setVariables] = React.useState(initial);
-  const [revision] = React.useState(theme.revision);
   const clean = cleanVariables(variables);
-  const stale = revision !== theme.revision;
-  const disabled = stale || !clean || theme.saving || JSON.stringify(clean) === JSON.stringify(cleanVariables(initial));
-  const error = stale ? text.variables.stale : theme.error && text.errors[theme.error];
+  const disabled = !clean || theme.saving || JSON.stringify(clean) === JSON.stringify(cleanVariables(initial));
+  const error = theme.error && text.errors[theme.error];
   async function save() {
     if (!disabled && clean && (await theme.changeTheme({ action: 'variables', name, variables: clean }))) onClose();
   }

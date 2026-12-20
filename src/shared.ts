@@ -1,4 +1,4 @@
-import { catalog, entries } from './catalog';
+import { catalog } from './catalog';
 
 export const name = 'dsh-custom-themes';
 export const settingsPath = '/api/dsh-custom-themes/settings';
@@ -84,13 +84,12 @@ export interface SettingsState {
   presetVariables: Record<string, Variables>;
   activeTheme?: string;
   settings: ThemeSettings;
-  revision: string;
   /** Variables and custom CSS, with :dsh() selectors still unresolved. */
   css: string;
   issue?: 'invalid' | 'read';
 }
 
-export type SettingsError = 'invalid' | 'size' | 'conflict' | 'read' | 'write';
+export type SettingsError = 'invalid' | 'size' | 'read' | 'write';
 export type ImageError = 'type' | 'size' | 'write';
 
 /** Uploads are stored by content hash; the extension carries the type. */
@@ -137,13 +136,12 @@ function code(value: unknown): Code | undefined {
 }
 
 /**
- * Trims every value and drops the empty ones, in catalog order, so two equal themes serialize the
- * same. Undefined when a name is not in the catalog or a value is malformed.
+ * Trims every value and drops unknown or empty ones, in catalog order, so two equal themes serialize
+ * the same. Undefined when a known variable's value is malformed.
  */
 export function cleanVariables(value: unknown): Variables | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const input = value as Record<string, unknown>;
-  if (Object.keys(input).some((key) => !entries.has(key))) return;
   const text = (item: unknown) => (typeof item === 'string' && isVariableValue(item) ? item.trim() : undefined);
   const output: Variables = {};
   for (const entry of catalog) {
@@ -151,9 +149,7 @@ export function cleanVariables(value: unknown): Variables | undefined {
     if (item === undefined) continue;
     if (entry.schemes) {
       const pair = item as { light?: unknown; dark?: unknown };
-      if (!pair || typeof pair !== 'object' || Object.keys(pair).some((key) => key !== 'light' && key !== 'dark')) {
-        return;
-      }
+      if (!pair || typeof pair !== 'object') return;
       const light = pair.light === undefined ? '' : text(pair.light);
       const dark = pair.dark === undefined ? '' : text(pair.dark);
       if (light === undefined || dark === undefined) return;

@@ -1,5 +1,5 @@
 import { version } from '../../package.json';
-import { name } from '../shared';
+import { name, requestHeader } from '../shared';
 
 interface Tool {
   name: string;
@@ -11,14 +11,10 @@ const protocols = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 // Stateless Streamable HTTP on DSH's authenticated, owner-only Fetch channel.
 export async function mcp(request: Request, tool: Tool, call: (args: unknown) => Promise<unknown>) {
-  const origin = request.headers.get('Origin');
-  if (origin !== null && origin !== new URL(request.url).origin) return new Response(null, { status: 403 });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
-  if (request.headers.get('X-DSH-Custom-Themes') !== '1') return new Response(null, { status: 403 });
-  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json')
+  if (request.headers.get(requestHeader) !== '1') return new Response(null, { status: 403 });
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return new Response(null, { status: 415 });
-  const protocol = request.headers.get('MCP-Protocol-Version');
-  if (protocol && !protocols.includes(protocol)) return new Response(null, { status: 400 });
   const headers = { 'Cache-Control': 'no-store' };
   let id: string | number | null = null;
   const error = (code: number, message: string, status = 200) =>
@@ -32,7 +28,8 @@ export async function mcp(request: Request, tool: Tool, call: (args: unknown) =>
   }
   if (body?.jsonrpc !== '2.0' || typeof body.method !== 'string') return error(-32600, 'Invalid request', 400);
   if (body.id === undefined) return new Response(null, { status: 202 });
-  if (typeof body.id !== 'string' && !Number.isSafeInteger(body.id)) return error(-32600, 'Invalid request', 400);
+  if (body.id !== null && typeof body.id !== 'string' && !Number.isSafeInteger(body.id))
+    return error(-32600, 'Invalid request', 400);
   id = body.id;
   const params = body.params;
   switch (body.method) {

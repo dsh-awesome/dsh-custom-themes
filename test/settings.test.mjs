@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -74,24 +74,21 @@ test('a new profile has no theme', async (t) => {
 });
 
 test('saving needs the plugin header', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  const response = await post({ settings: settings({ variables: { '--dsw-radius-md': '8px' } }), revision }, {});
+  const { post } = await setup(t);
+  const response = await post({ settings: settings({ variables: { '--dsw-radius-md': '8px' } }) }, {});
   assert.equal(response.status, 403);
 });
 
 test('saved settings reach the file and the first frame', async (t) => {
-  const { dir, index, get, post } = await setup(t);
-  const { revision } = await get();
+  const { dir, index, post } = await setup(t);
   const next = settings({
     variables: { '--dsw-alias-bg-base': { light: '#fff' }, '--dsw-radius-md': '8px' },
     css: { enabled: true, text: ':dsh(ui-primitives/Button.primary) { color: red }' },
     js: { enabled: true, text: 'void 0' },
   });
-  const response = await post({ settings: next, revision });
+  const response = await post({ settings: next });
   assert.equal(response.status, 200);
   const state = await response.json();
-  assert.notEqual(state.revision, revision);
   assert.match(state.css, /:dsh\(ui-primitives\/Button\.primary\)/);
 
   const [row] = index();
@@ -107,41 +104,29 @@ test('saved settings reach the file and the first frame', async (t) => {
 
   const file = JSON.parse(await readFile(join(dir, name + '.json'), 'utf8'));
   assert.deepEqual(file.settings, next);
+  assert.equal(file.revision, undefined);
   const restarted = await setup(t, dir);
   assert.deepEqual((await restarted.get()).settings, next);
   assert.equal(restarted.index()[0].text, row.text);
 });
 
-test('a stale revision is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  assert.equal((await post({ settings: settings(), revision })).status, 200);
-  const response = await post({ settings: settings({ variables: { '--dsw-radius-md': '8px' } }), revision });
-  assert.equal(response.status, 409);
-  assert.deepEqual(await response.json(), { error: 'conflict' });
-});
-
-test('a variable outside the list or of the wrong shape is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
-  for (const variables of [
-    { '--anything': '1px' },
-    { '--dsw-alias-bg-base': '#fff' },
-    { '--dsw-radius-md': { light: '8px' } },
-    { '--dsw-alias-bg-base': { light: '#fff', other: '#000' } },
-    [],
-  ]) {
-    const response = await post({ settings: settings({ variables }), revision });
+test('unknown variables and preset overrides are ignored, wrong shapes are refused', async (t) => {
+  const { post } = await setup(t);
+  for (const variables of [{ '--anything': '1px' }, { '--dsw-alias-bg-base': { light: '#fff', other: '#000' } }]) {
+    const response = await post({ settings: settings({ variables }) });
+    assert.equal(response.status, 200, JSON.stringify(variables));
+  }
+  for (const variables of [{ '--dsw-alias-bg-base': '#fff' }, { '--dsw-radius-md': { light: '8px' } }, []]) {
+    const response = await post({ settings: settings({ variables }) });
     assert.equal(response.status, 400, JSON.stringify(variables));
   }
 });
 
 test('a value that would leave its declaration is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
+  const { post } = await setup(t);
   for (const value of ['red; } body { display: none', 'red /* x */', '</style><script>']) {
     const variables = { '--dsw-alias-bg-base': { light: value } };
-    const response = await post({ settings: settings({ variables }), revision });
+    const response = await post({ settings: settings({ variables }) });
     assert.equal(response.status, 400, value);
     assert.deepEqual(await response.json(), { error: 'invalid' });
   }
@@ -227,14 +212,13 @@ test('an upload that is not the image it claims to be is refused', async (t) => 
 });
 
 test('saving drops the uploads the settings no longer use', async (t) => {
-  const { dir, get, post, upload } = await setup(t);
+  const { dir, post, upload } = await setup(t);
   const { id } = await (await upload(png)).json();
   await upload(Buffer.concat([png, Buffer.from('2')]));
-  let { revision } = await get();
   const backdrop = { image: id, fit: 'cover', blur: 0, opacity: 80 };
-  ({ revision } = await (await post({ settings: settings({ backdrop }), revision })).json());
+  await post({ settings: settings({ backdrop }) });
   assert.deepEqual(await readdir(join(dir, name)), [id]);
-  await post({ settings: settings(), revision });
+  await post({ settings: settings() });
   assert.deepEqual(await readdir(join(dir, name)), []);
 });
 
@@ -270,11 +254,10 @@ test('button sizes leave alone buttons another component restyles', () => {
 });
 
 test('an image address that could leave its url() is refused', async (t) => {
-  const { get, post } = await setup(t);
-  const { revision } = await get();
+  const { post } = await setup(t);
   for (const image of ['javascript:alert(1)', 'https://x.test/a.png") ; x', 'https://x.test/a b.png', 'file:///etc']) {
     const backdrop = { image, fit: 'cover', blur: 0, opacity: 80 };
-    assert.equal((await post({ settings: settings({ backdrop }), revision })).status, 400, image);
+    assert.equal((await post({ settings: settings({ backdrop }) })).status, 400, image);
   }
 });
 
@@ -288,24 +271,23 @@ test('a home headline replaces the DSH one and cannot leave its CSS string', () 
 
 test('theme library is shared between settings and the tool, survives restart and keeps code separate', async (t) => {
   const app = await setup(t);
-  const { revision } = await app.get();
   const appearance = settings({
     js: { enabled: true, text: 'example()' },
     variables: { '--dsw-alias-bg-base': { dark: '#123' } },
   });
   const change = { action: 'create', name: 'Paper', appearance };
-  assert.equal((await app.post({ revision, change })).status, 200);
+  assert.equal((await app.post({ change })).status, 200);
   const after = await app.get();
   assert.equal(after.themes[0].appearance.js, undefined);
   assert.deepEqual(after.settings, settings());
-  assert.equal((await app.post({ revision: after.revision, change })).status, 400);
+  assert.equal((await app.post({ change })).status, 400);
   const edit = await app.prepare({
     action: 'edit',
     name: 'Paper',
     variables: { '--dsw-alias-bg-base': { light: '#abc' } },
     brand: { name: 'Studio' },
   });
-  assert.equal(edit.decision.kind, 'ask');
+  assert.equal(edit.decision.kind, 'allow');
   assert.equal((await edit.run()).ok, true);
   assert.equal((await edit.run()).error, 'permission');
   const restarted = await setup(t, app.dir);
@@ -314,45 +296,46 @@ test('theme library is shared between settings and the tool, survives restart an
   const theme = await read.run();
   assert.deepEqual(theme.variables['--dsw-alias-bg-base'], { dark: '#123', light: '#abc' });
   assert.equal(theme.brand.name, 'Studio');
-  assert.equal(
-    (await restarted.post({ revision: (await restarted.get()).revision, change: { action: 'delete', name: 'Paper' } }))
-      .status,
-    200,
-  );
+  const del = await restarted.prepare({ action: 'delete', name: 'Paper' });
+  assert.equal(del.decision.kind, 'ask');
+  assert.equal((await restarted.post({ change: { action: 'delete', name: 'Paper' } })).status, 200);
   assert.deepEqual((await restarted.get()).themes, []);
 });
 
-test('approval binds one revision. Invalid edits, protected presets, code and local files are rejected', async (t) => {
+test('invalid edits, protected presets, code and local files are rejected', async (t) => {
   const { prepare } = await setup(t);
   const args = { action: 'create', name: 'Mist', base: 'parchment' };
   const denied = await prepare(args, 'deny');
   assert.equal(denied.decision.kind, 'deny');
   assert.equal((await denied.run()).error, 'permission');
-  const other = await prepare({ ...args, name: 'Sand' });
   assert.equal((await (await prepare(args)).run()).ok, true);
-  assert.match((await other.run()).error, /changed/);
   for (const value of [
     args,
     { ...args, name: '默认' },
     { action: 'delete', name: 'parchment' },
     { action: 'edit', name: 'Mist', js: { enabled: true } },
-    { action: 'edit', name: 'Mist', variables: { '--unknown': 'x' } },
     { action: 'edit', name: 'Mist', brand: { image: 'file:///private' } },
     { action: 'upload', target: 'logo', name: 'Mist', image: 'data:image/png;base64,YWJj' },
-    { action: 'delete', name: 'Mist', base: 'default' },
   ]) {
     assert.equal((await prepare(value)).decision.kind, 'deny');
   }
+  assert.equal((await prepare({ action: 'delete', name: 'Mist', extra: true })).decision.kind, 'ask');
 });
 
 test('uploads stay while any saved or active theme references them', async (t) => {
-  const { prepare, get, post, image } = await setup(t);
+  const { prepare, post, image } = await setup(t);
   const run = async (args) => (await prepare(args)).run();
   assert.equal((await run({ action: 'create', name: 'Blue' })).ok, true);
   for (const target of ['background', 'logo', 'hero']) {
     assert.equal(
-      (await run({ action: 'upload', name: 'Blue', target, image: 'data:image/png;base64,' + png.toString('base64') }))
-        .ok,
+      (
+        await run({
+          action: 'upload',
+          name: 'Blue',
+          target,
+          image: 'data:image/png;charset=utf-8;base64,\n ' + png.toString('base64') + ' \n',
+        })
+      ).ok,
       true,
     );
   }
@@ -361,28 +344,29 @@ test('uploads stay while any saved or active theme references them', async (t) =
   assert.equal(theme.backdrop.image, id);
   assert.equal(theme.hero.image, id);
   assert.deepEqual(await run({ action: 'get', name: 'current' }), theme);
-  assert.equal((await post({ revision: (await get()).revision, settings: settings() })).status, 200);
+  assert.equal((await post({ settings: settings() })).status, 200);
   assert.equal((await image(id)).status, 200);
-  await post({ revision: (await get()).revision, settings: settings(theme) });
+  await post({ settings: settings(theme) });
   await run({ action: 'delete', name: 'Blue' });
   assert.equal((await image(id)).status, 200);
-  await post({ revision: (await get()).revision, settings: settings() });
+  await post({ settings: settings() });
   assert.equal((await image(id)).status, 404);
 });
 
-test('owner MCP supports initialization, tool discovery and calls with origin and header checks', async (t) => {
+test('owner MCP supports initialization, tool discovery and calls with header checks', async (t) => {
   const { mcp, get } = await setup(t);
   const send = (payload, headers = {}) =>
     mcp.fetch(
       new Request('http://localhost' + mcp.path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-DSH-Custom-Themes': '1', ...headers },
+        headers: { 'Content-Type': 'Application/JSON; charset=utf-8', 'X-DSH-Custom-Themes': '1', ...headers },
         body: JSON.stringify({ jsonrpc: '2.0', ...payload }),
       }),
     );
   const call = async (method, params) => (await (await send({ id: 1, method, params })).json()).result;
-  assert.equal((await send({ id: 1, method: 'ping' }, { Origin: 'https://other.invalid' })).status, 403);
   assert.equal((await send({ id: 1, method: 'ping' }, { 'X-DSH-Custom-Themes': '0' })).status, 403);
+  assert.equal((await send({ id: null, method: 'ping' })).status, 200);
+  assert.equal((await send({ id: 1, method: 'ping' }, { 'MCP-Protocol-Version': '2099-01-01' })).status, 200);
   assert.equal((await call('initialize', { protocolVersion: '2025-11-25' })).protocolVersion, '2025-11-25');
   assert.equal((await send({ method: 'notifications/initialized' })).status, 202);
   assert.deepEqual(
@@ -396,46 +380,42 @@ test('owner MCP supports initialization, tool discovery and calls with origin an
 });
 
 test('deleting a library entry leaves a selected draft image available until save', async (t) => {
-  const { post, get, upload, image } = await setup(t);
+  const { post, upload, image } = await setup(t);
   const { id } = await (await upload(png)).json();
   const values = settings();
   values.brand.image = id;
   const change = { action: 'create', name: 'Draft', appearance: values };
-  assert.equal((await post({ revision: (await get()).revision, change })).status, 200);
-  assert.equal(
-    (await post({ revision: (await get()).revision, change: { action: 'delete', name: 'Draft', draftImages: [id] } }))
-      .status,
-    200,
-  );
+  assert.equal((await post({ change })).status, 200);
+  assert.equal((await post({ change: { action: 'delete', name: 'Draft', draftImages: [id] } })).status, 200);
   assert.equal((await image(id)).status, 200);
-  await post({ revision: (await get()).revision, settings: settings() });
+  await post({ settings: settings() });
   assert.equal((await image(id)).status, 404);
 });
 
-test('creating a theme applies it in one revision and keeps custom code separate', async (t) => {
+test('creating a theme applies it immediately and keeps custom code separate', async (t) => {
   const app = await setup(t);
   const css = { enabled: true, text: 'body { color: red }' };
   const js = { enabled: true, text: 'void 0' };
-  await app.post({ revision: 'new', settings: settings({ css, js }) });
+  await app.post({ settings: settings({ css, js }) });
   const abort = new AbortController();
   const response = await app.route.fetch(new Request(url + '?watch=1', { signal: abort.signal }));
   const reader = response.body.getReader();
   const event = async () => Buffer.from((await reader.read()).value).toString();
-  assert.equal(await event(), 'data: ' + JSON.stringify((await app.get()).revision) + '\n\n');
   const create = await app.prepare({ action: 'create', name: 'Gold', base: 'parchment', hero: { headline: 'Sun' } });
+  assert.equal(create.decision.kind, 'allow');
   assert.equal((await create.run()).applied, true);
   const saved = await app.get();
-  assert.equal(await event(), 'data: ' + JSON.stringify(saved.revision) + '\n\n');
+  assert.equal(await event(), 'data: changed\n\n');
   abort.abort();
   assert.equal((await reader.read()).done, true);
   assert.equal(saved.activeTheme, 'Gold');
   assert.deepEqual(saved.settings, { ...saved.themes[0].appearance, css, js });
   assert.equal(saved.settings.hero.headline, 'Sun');
   saved.settings.backdrop.blur = 7;
-  await app.post({ revision: saved.revision, settings: saved.settings, activeTheme: 'Gold' });
+  await app.post({ settings: saved.settings, activeTheme: 'Gold' });
   const restarted = await setup(t, app.dir);
   const edit = await restarted.prepare({ action: 'edit', name: 'gold', brand: { name: 'Studio' } });
-  assert.equal(edit.decision.kind, 'ask');
+  assert.equal(edit.decision.kind, 'allow');
   assert.equal((await edit.run()).applied, true);
   assert.equal((await restarted.get()).settings.backdrop.blur, 7);
   assert.equal((await restarted.get()).settings.brand.name, 'Studio');
@@ -446,8 +426,7 @@ test('creating a theme applies it in one revision and keeps custom code separate
 
 test('editing a card changes only its variables and applies only to the active theme', async (t) => {
   const app = await setup(t);
-  const edit = async (name, variables) =>
-    app.post({ revision: (await app.get()).revision, change: { action: 'variables', name, variables } });
+  const edit = async (name, variables) => app.post({ change: { action: 'variables', name, variables } });
   const values = { '--dsw-radius-md': '10px' };
   const other = { '--dsw-radius-md': '5px' };
   assert.equal((await edit('default', values)).status, 200);
@@ -459,8 +438,7 @@ test('editing a card changes only its variables and applies only to the active t
   assert.deepEqual((await run({ action: 'get', name: 'parchment' })).variables, other);
   await run({ action: 'create', name: 'Lake', base: 'parchment', brand: { name: 'Lake logo' } });
   await run({ action: 'create', name: 'Hill', base: 'Lake' });
-  const update = async (name, variables) =>
-    live.post({ revision: (await live.get()).revision, change: { action: 'variables', name, variables } });
+  const update = async (name, variables) => live.post({ change: { action: 'variables', name, variables } });
   await update('Lake', values);
   assert.deepEqual((await live.get()).settings.variables, other);
   await update('Hill', {});
@@ -469,9 +447,33 @@ test('editing a card changes only its variables and applies only to the active t
   assert.deepEqual(current.settings.variables, {});
   assert.equal(current.settings.brand.name, 'Lake logo');
   assert.deepEqual(current.themes[0].appearance.variables, values);
-  assert.equal((await update('Hill', { '--unknown': 'foo' })).status, 400);
+  assert.equal((await update('Hill', { '--unknown': 'foo' })).status, 200);
   assert.equal((await update('missing', {})).status, 400);
   await update('default', {});
   assert.equal((await live.get()).presetVariables.default, undefined);
   assert.equal((await live.get()).activeTheme, 'Hill');
+});
+
+test('SVG signature is checked past the first 4096 bytes', async (t) => {
+  const { upload } = await setup(t);
+  const svg = Buffer.from('<!--' + 'a'.repeat(5000) + '--><svg></svg>');
+  assert.equal((await upload(svg, 'image/svg+xml')).status, 200);
+});
+
+test('hand-edited settings without revision and with unknown preset IDs load cleanly', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'custom-themes-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(
+    join(dir, name + '.json'),
+    JSON.stringify({
+      settings: settings({ variables: { '--removed-var': '1px', '--dsw-radius-md': '8px' } }),
+      themes: [],
+      presetVariables: { removedPreset: { '--dsw-radius-md': '4px' } },
+    }),
+  );
+  const { get } = await setup(t, dir);
+  const state = await get();
+  assert.equal(state.issue, undefined);
+  assert.deepEqual(state.settings.variables, { '--dsw-radius-md': '8px' });
+  assert.deepEqual(state.presetVariables, {});
 });

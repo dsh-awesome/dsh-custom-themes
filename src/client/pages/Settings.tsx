@@ -50,7 +50,7 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
           <p role="alert">{text.errors[problem]}</p>
           {theme.retry && (
             <Button variant="outline" size="sm" onClick={theme.retry}>
-              {theme.error === 'conflict' ? text.common.reload : text.common.retry}
+              {text.common.retry}
             </Button>
           )}
         </div>
