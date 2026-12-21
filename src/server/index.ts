@@ -19,10 +19,9 @@ export { cleanVariables } from '../shared';
 export async function apply(ctx: HostContext) {
   const images = createImages(join(ctx.profileContext.dir, name));
   const settings = await createSettings(join(ctx.profileContext.dir, name + '.json'), images);
-  const prepare = createThemes(settings, images);
-  registerTool(ctx, prepare);
+  const themes = createThemes(settings, images);
+  registerTool(ctx, themes);
 
-  // The theme is in the page before any script runs, so the first frame is already themed.
   ctx.on('webserver/index-inject', (table) => {
     const text = settings.boot();
     if (text) table.push({ kind: 'style', text });
@@ -35,7 +34,7 @@ export async function apply(ctx: HostContext) {
       path: '/api/dsh-custom-themes/mcp',
       methods: ['GET', 'POST'],
       requestBody: 'buffered',
-      fetch: (request) => serveMcp(request, prepare),
+      fetch: (request) => serveMcp(request, themes),
     });
     connection.fetch.register({
       path: settingsPath,

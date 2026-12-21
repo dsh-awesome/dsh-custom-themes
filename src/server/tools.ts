@@ -1,24 +1,26 @@
 import { mcp } from './mcp';
 import type { Execution, HostContext } from './context';
-import { failure, tool, type createThemes, type Plan } from './themes';
+import { failure, tool, type createThemes } from './themes';
 
-type Prepare = ReturnType<typeof createThemes>;
+type Themes = ReturnType<typeof createThemes>;
 
-export function registerTool(ctx: HostContext, prepare: Prepare) {
-  const approved = new WeakMap<Execution, Plan>();
+function fullAccess(ctx: HostContext, exec: Execution) {
+  const session = exec.agent?.session;
+  if (!session) return false;
+  const presets = ctx.get?.('permissionPresets');
+  if (presets) return presets.current(session) === 'danger-full-access';
+  return ctx.get?.('sandboxPolicy')?.resolve({ session })?.mode === 'danger-full-access';
+}
+
+export function registerTool(ctx: HostContext, themes: Themes) {
   ctx.on(
     'tools/pre-execute',
     async (exec, next) => {
       const prior = await next();
       if (exec.name !== tool.name || prior.kind === 'deny' || prior.kind === 'cancel') return prior;
-      exec.signal.throwIfAborted();
-      try {
-        const plan = prepare(exec.arguments);
-        approved.set(exec, plan);
-        return plan.prompt ? { kind: 'ask', reason: plan.prompt.en, displayReason: plan.prompt } : prior;
-      } catch (error) {
-        return { kind: 'deny', reason: failure(error) };
-      }
+      if (fullAccess(ctx, exec)) return prior;
+      const prompt = await themes.deletePrompt(exec.arguments);
+      return prompt ? { kind: 'ask', reason: prompt.en, displayReason: prompt } : prior;
     },
     { prepend: true },
   );
@@ -29,24 +31,21 @@ export function registerTool(ctx: HostContext, prepare: Prepare) {
     parameters: tool.inputSchema,
     host: 'independent',
     output: { schema: { type: 'string' }, render: (_args: unknown, text: string) => [{ type: 'text', text }] },
-    async execute(_input: unknown, exec: Execution) {
-      const plan = approved.get(exec);
-      approved.delete(exec);
+    async execute(input: unknown, exec: Execution) {
       exec.signal.throwIfAborted();
-      if (!plan) return JSON.stringify({ error: 'permission' });
       try {
-        return JSON.stringify(await plan.run());
+        return JSON.stringify(await themes.run(input));
       } catch (error) {
-        return JSON.stringify({ error: failure(error) });
+        throw new Error(failure(error));
       }
     },
   });
 }
 
-export function serveMcp(request: Request, prepare: Prepare) {
+export function serveMcp(request: Request, themes: Themes) {
   return mcp(request, tool, async (args) => {
     try {
-      return await prepare(args).run();
+      return await themes.run(args);
     } catch (error) {
       return { error: failure(error) };
     }

@@ -18,7 +18,6 @@ import { text } from '../locale';
 
 const accept = Object.values(imageTypes).join(',');
 
-/** A thumbnail, an upload button and an address field for one image. */
 function ImageField({ label, image, onChange }: { label: string; image: Image; onChange(image: Image): void }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<ImageError | 'network'>();
@@ -170,12 +169,11 @@ export function BackgroundAndLogo({
   backdrop: Backdrop;
   brand: Brand;
   hero: Hero;
-  onBackdrop(backdrop: Backdrop): void;
-  onBrand(brand: Brand): void;
-  onHero(hero: Hero): void;
+  onBackdrop(change: Partial<Backdrop>): void;
+  onBrand(change: Partial<Brand>): void;
+  onHero(change: Partial<Hero>): void;
 }) {
   const id = 'dsh-custom-themes-decor';
-  const set = (change: Partial<Backdrop>) => onBackdrop({ ...backdrop, ...change });
   const none = !backdrop.image.trim();
   return (
     <section className="dsh-custom-themes-card" aria-labelledby={id}>
@@ -192,7 +190,7 @@ export function BackgroundAndLogo({
             <ImageField
               label={text.decor.backgroundImage}
               image={backdrop.image}
-              onChange={(image) => set({ image })}
+              onChange={(image) => onBackdrop({ image })}
             />
           </Row>
           <Row id={id + '-fit'} label={text.decor.fit}>
@@ -201,7 +199,7 @@ export function BackgroundAndLogo({
               value={backdrop.fit}
               options={text.decor.fits}
               disabled={none}
-              onChange={(fit) => set({ fit })}
+              onChange={(fit) => onBackdrop({ fit })}
             />
           </Row>
           <Row id={id + '-blur'} label={text.decor.blur}>
@@ -211,7 +209,7 @@ export function BackgroundAndLogo({
               max={50}
               unit="px"
               disabled={none}
-              onChange={(blur) => set({ blur })}
+              onChange={(blur) => onBackdrop({ blur })}
             />
           </Row>
           <Row id={id + '-opacity'} label={text.decor.opacity}>
@@ -221,7 +219,7 @@ export function BackgroundAndLogo({
               max={100}
               unit="%"
               disabled={none}
-              onChange={(opacity) => set({ opacity })}
+              onChange={(opacity) => onBackdrop({ opacity })}
             />
           </Row>
         </div>
@@ -230,11 +228,7 @@ export function BackgroundAndLogo({
         <h4 id={id + '-logo'}>{text.decor.logo}</h4>
         <div className="dsh-custom-themes-rows" role="group" aria-labelledby={id + '-logo'}>
           <Row id={id + '-logo-image'} label={text.decor.image}>
-            <ImageField
-              label={text.decor.logoImage}
-              image={brand.image}
-              onChange={(image) => onBrand({ ...brand, image })}
-            />
+            <ImageField label={text.decor.logoImage} image={brand.image} onChange={(image) => onBrand({ image })} />
           </Row>
           <Row id={id + '-name'} label={text.decor.name}>
             <span className="dsh-custom-themes-name">
@@ -245,14 +239,14 @@ export function BackgroundAndLogo({
                 placeholder={brand.image.trim() ? text.decor.namePlaceholderWithLogo : text.decor.namePlaceholder}
                 value={brand.name}
                 disabled={brand.hideName}
-                onChange={(event) => onBrand({ ...brand, name: event.target.value })}
+                onChange={(event) => onBrand({ name: event.target.value })}
               />
               <span className="dsh-custom-themes-toggle">
                 <span aria-hidden="true">{text.decor.hideName}</span>
                 <Switch
                   label={text.decor.hideName}
                   checked={brand.hideName}
-                  onChange={(hideName) => onBrand({ ...brand, hideName })}
+                  onChange={(hideName) => onBrand({ hideName })}
                 />
               </span>
             </span>
@@ -262,7 +256,7 @@ export function BackgroundAndLogo({
               labelledBy={id + '-name-style'}
               value={brand.nameStyle}
               options={text.decor.nameStyles}
-              onChange={(nameStyle) => onBrand({ ...brand, nameStyle })}
+              onChange={(nameStyle) => onBrand({ nameStyle })}
             />
           </Row>
         </div>
@@ -271,11 +265,7 @@ export function BackgroundAndLogo({
         <h4 id={id + '-home'}>{text.decor.home}</h4>
         <div className="dsh-custom-themes-rows" role="group" aria-labelledby={id + '-home'}>
           <Row id={id + '-home-image'} label={text.decor.icon}>
-            <ImageField
-              label={text.decor.homeImage}
-              image={hero.image}
-              onChange={(image) => onHero({ ...hero, image })}
-            />
+            <ImageField label={text.decor.homeImage} image={hero.image} onChange={(image) => onHero({ image })} />
           </Row>
           <Row id={id + '-headline'} label={text.decor.headline}>
             <Input
@@ -284,7 +274,7 @@ export function BackgroundAndLogo({
               maxLength={limits.headline}
               placeholder={text.decor.headlinePlaceholder}
               value={hero.headline}
-              onChange={(event) => onHero({ ...hero, headline: event.target.value })}
+              onChange={(event) => onHero({ headline: event.target.value })}
             />
           </Row>
           <Row id={id + '-code'} label={text.decor.code}>
@@ -293,7 +283,7 @@ export function BackgroundAndLogo({
               <Switch
                 label={text.decor.hideCode}
                 checked={hero.hideCode}
-                onChange={(hideCode) => onHero({ ...hero, hideCode })}
+                onChange={(hideCode) => onHero({ hideCode })}
               />
             </span>
           </Row>

@@ -18,22 +18,39 @@ export function useThemeSettings(runtime: Runtime) {
   const activeTheme = draft?.activeTheme ?? state?.activeTheme;
   const parsed = draft && parseSettings(draft.settings);
 
-  function update(change: (settings: ThemeSettings) => ThemeSettings, choice = activeTheme) {
-    if (!settings || !state) return;
-    const next = change(settings);
-    const clean = parseSettings(next);
-    const same = choice === state.activeTheme && JSON.stringify(clean) === JSON.stringify(state.settings);
-    setDraft(same ? undefined : { settings: next, activeTheme: choice });
+  function update(change: (settings: ThemeSettings) => ThemeSettings, choice?: string) {
+    setDraft((current) => {
+      const savedState = runtime.getSnapshot().state;
+      const base = current?.settings ?? savedState?.settings;
+      if (!base || !savedState) return current;
+      const next = change(base);
+      const nextChoice = choice === undefined ? (current?.activeTheme ?? savedState.activeTheme) : choice;
+      const same =
+        nextChoice === savedState.activeTheme && JSON.stringify(next) === JSON.stringify(savedState.settings);
+      return same ? undefined : { settings: next, activeTheme: nextChoice };
+    });
     setSaved(false);
   }
 
   async function save() {
-    if (!draft || typeof parsed !== 'object' || saving) return;
+    if (!draft || typeof parsed !== 'object' || saving || state?.issue) return;
+    const submitted = draft;
     setSaving(true);
     const ok = await runtime.save({ settings: parsed, activeTheme });
     setSaving(false);
     if (ok) {
-      setDraft(undefined);
+      setDraft((current) => {
+        if (!current || current === submitted) return undefined;
+        const savedState = runtime.getSnapshot().state;
+        if (
+          savedState &&
+          current.activeTheme === savedState.activeTheme &&
+          JSON.stringify(current.settings) === JSON.stringify(savedState.settings)
+        ) {
+          return undefined;
+        }
+        return current;
+      });
       setSaved(true);
     }
   }
@@ -48,30 +65,32 @@ export function useThemeSettings(runtime: Runtime) {
     themes: state?.themes ?? [],
     presetVariables: state?.presetVariables ?? {},
     async changeTheme(change: ThemeChange) {
-      if (saving) return false;
+      if (saving || state?.issue) return false;
       setSaving(true);
       setSaved(false);
-      if (change.action === 'delete' && draft) {
-        const { backdrop, brand, hero } = draft.settings;
-        change = { ...change, draftImages: [backdrop.image, brand.image, hero.image] };
-      }
       const ok = await runtime.save({ change });
-      if (ok && draft) {
-        const next =
-          change.action === 'variables' && change.name === activeTheme
-            ? { ...draft.settings, variables: change.variables }
-            : draft.settings;
-        setDraft({ ...draft, settings: next });
+      if (ok && change.action === 'variables') {
+        setDraft((current) => {
+          if (!current || change.name !== current.activeTheme) return current;
+          const next = { ...current.settings, variables: change.variables };
+          const savedState = runtime.getSnapshot().state;
+          const same =
+            savedState &&
+            current.activeTheme === savedState.activeTheme &&
+            JSON.stringify(next) === JSON.stringify(savedState.settings);
+          return same ? undefined : { ...current, settings: next };
+        });
       }
       setSaving(false);
       return ok;
     },
     issue: state?.issue,
+    file: state?.file,
     loading: !state && !error,
     safeMode: snapshot.safeMode,
     scriptError: snapshot.scriptError,
     error,
-    retry: error === 'network' || error === 'read' ? retry : undefined,
+    retry: error === 'network' || error === 'read' || !!state?.issue ? retry : undefined,
     dirty: !!draft,
     invalid: typeof parsed === 'string',
     saving,

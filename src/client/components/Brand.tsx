@@ -3,7 +3,6 @@ import * as React from 'react';
 import { imageSource } from '../../shared';
 import type { Runtime } from '../lib/runtime';
 
-/** Fills a brand seat from the saved settings: the sidebar logo or name, or the home screen icon. */
 export function Brand({ runtime, part, size }: { runtime: Runtime; part: 'mark' | 'name' | 'hero'; size?: number }) {
   const { state } = React.useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
   const brand = state?.settings.brand;

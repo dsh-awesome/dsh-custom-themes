@@ -3,7 +3,6 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
 import { findTheme, presets, validName } from '../presets';
 import {
-  appearance,
   backdropCss,
   cleanVariables,
   emptySettings,
@@ -25,8 +24,8 @@ import type { createImages } from './images';
 
 const headers = { 'Cache-Control': 'no-store' };
 
-function failure(error: SettingsError, status = 400) {
-  return Response.json({ error }, { status, headers });
+function failure(error: SettingsError, status = 400, extra?: { file: string }) {
+  return Response.json({ error, ...extra }, { status, headers });
 }
 
 type Saved = Omit<SettingsState, 'css'>;
@@ -37,7 +36,7 @@ function parsePresets(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   const overrides: Saved['presetVariables'] = {};
   for (const [id, values] of Object.entries(input)) {
-    if (!presets.some((preset) => preset.id === id)) continue;
+    if (!presets.some((preset) => preset.id === id)) return;
     const variables = cleanVariables(values);
     if (!variables) return;
     overrides[id] = variables;
@@ -67,37 +66,32 @@ function changeThemes(themes: SavedTheme[], change: Exclude<ThemeChange, { actio
     return themes.map((theme) => (theme === target ? { ...theme, appearance } : theme));
 }
 
-function activeName({ themes, presetVariables, settings }: Contents, preferred: unknown) {
-  const visual = JSON.stringify(appearance(settings));
-  const variables = JSON.stringify(settings.variables);
-  // Changing the background or logo separately keeps the selected card's variables active.
-  const selected = themes.find((item) => item.name === preferred);
-  if (selected && JSON.stringify(selected.appearance.variables) === variables) return selected.name;
-  const builtins = presets.filter(
-    ({ id, variables: base }) => JSON.stringify(presetVariables[id] ?? cleanVariables(base)) === variables,
-  );
-  return (
-    builtins.find(({ id }) => id === preferred)?.id ??
-    themes.find((item) => JSON.stringify(item.appearance) === visual)?.name ??
-    builtins[0]?.id
-  );
+function activeCard(themes: SavedTheme[], candidate: unknown): string | undefined {
+  if (typeof candidate !== 'string') return undefined;
+  if (presets.some((preset) => preset.id === candidate)) return candidate;
+  return themes.find((item) => item.name === candidate)?.name;
 }
 
 async function read(file: string): Promise<Saved> {
   try {
     const data = JSON.parse(await readFile(file, 'utf8'));
     const settings = parseSettings(data?.settings);
-    const themes = parseThemes(data?.themes ?? []);
-    const presetVariables = parsePresets(data?.presetVariables ?? {});
-    if (typeof settings === 'object' && themes && presetVariables) {
-      const content = { settings, themes, presetVariables };
-      return { ...content, activeTheme: activeName(content, data.activeTheme) };
+    const themes = parseThemes(data?.themes);
+    const presetVariables = parsePresets(data?.presetVariables);
+    const activeTheme = themes && activeCard(themes, data?.activeTheme);
+    if (
+      typeof settings === 'object' &&
+      themes &&
+      presetVariables &&
+      (data?.activeTheme === undefined || activeTheme !== undefined)
+    ) {
+      return { settings, themes, presetVariables, ...(activeTheme ? { activeTheme } : {}) };
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { ...initial };
-    if (!(error instanceof SyntaxError)) return { ...initial, issue: 'read' };
+    if (!(error instanceof SyntaxError)) return { ...initial, issue: 'read', file };
   }
-  return { ...initial, issue: 'invalid' };
+  return { ...initial, issue: 'invalid', file };
 }
 
 async function write(file: string, content: Contents): Promise<Saved> {
@@ -112,14 +106,12 @@ async function write(file: string, content: Contents): Promise<Saved> {
   }
 }
 
-/** Variables, the background and the home screen first, then custom CSS, so the CSS can override them. */
 export function compile(settings: ThemeSettings) {
   const parts = [variableCss(settings.variables), backdropCss(settings.backdrop), heroCss(settings.hero)];
   if (settings.css.enabled) parts.push(settings.css.text);
   return parts.filter((part) => part.trim()).join('\n');
 }
 
-/** The copy embedded in the index, before any plugin runs. Host classes are unknown there. */
 export function bootCss(settings: ThemeSettings) {
   const css = compile(settings);
   if (!css) return '';
@@ -131,17 +123,19 @@ export type Store = Awaited<ReturnType<typeof createSettings>>;
 
 export async function createSettings(file: string, images: ReturnType<typeof createImages>) {
   let saved = await read(file);
+  if (!saved.issue) await images.prune(saved);
   let queue: Promise<unknown> = Promise.resolve();
   const watchers = new Set<(close?: boolean) => void>();
 
-  // Broadcast change notifications without settings; clients still fetch via the normal GET.
   function watch(signal: AbortSignal) {
     let detach: () => void;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const close = () => {
           detach();
-          controller.close();
+          try {
+            controller.close();
+          } catch {}
         };
         const notify = (done = false) => {
           if (done) return close();
@@ -154,6 +148,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         if (signal.aborted) return close();
         watchers.add(notify);
         signal.addEventListener('abort', close);
+        notify();
       },
       cancel: () => detach(),
     });
@@ -162,14 +157,26 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
     });
   }
 
+  function reload() {
+    const result = queue.then(async () => {
+      if (!saved.issue) return;
+      saved = await read(file);
+      if (!saved.issue) {
+        for (const notify of watchers) notify();
+      }
+    });
+    queue = result.catch(() => {});
+    return result;
+  }
+
   function save(
     input: { settings?: unknown; change?: ThemeChange; activeTheme?: unknown },
     { upload, apply }: { upload?: () => Promise<void>; apply?: Appearance } = {},
   ) {
     const result = queue.then(async (): Promise<SettingsError | undefined> => {
-      if (saved.issue === 'read') return 'read';
+      if (saved.issue) return saved.issue;
       const { change } = input;
-      if (change && (saved.issue || input.settings !== undefined)) return 'invalid';
+      if (change && input.settings !== undefined) return 'invalid';
       const settings = change ? saved.settings : parseSettings(input.settings);
       if (typeof settings === 'string') return settings;
       const next: Contents = { settings, themes: saved.themes, presetVariables: saved.presetVariables };
@@ -199,8 +206,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
           selected = findTheme(themes, change.name)?.name;
         }
       }
-      next.activeTheme = activeName(next, change ? selected : (input.activeTheme ?? selected));
-      const previous = saved;
+      next.activeTheme = activeCard(next.themes, change ? selected : (input.activeTheme ?? selected));
       if (upload) await upload();
       try {
         saved = await write(file, next);
@@ -208,11 +214,6 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         return 'write';
       }
       for (const notify of watchers) notify();
-      await images.prune(
-        saved,
-        change ? previous : undefined,
-        change?.action === 'delete' ? change.draftImages : undefined,
-      );
     });
     queue = result.catch(() => {});
     return result;
@@ -221,6 +222,7 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
   return {
     boot: () => bootCss(saved.settings),
     snapshot: () => saved,
+    reload,
     save,
     close() {
       for (const notify of watchers) notify(true);
@@ -232,7 +234,13 @@ export async function createSettings(file: string, images: ReturnType<typeof cre
         const input = await request.json().catch(() => null);
         if (!input || typeof input !== 'object') return failure('invalid');
         const error = await save(input);
-        if (error) return failure(error, error === 'read' || error === 'write' ? 500 : 400);
+        if (error) {
+          const issue = saved.issue;
+          const status = error === 'read' || error === 'write' ? 500 : issue ? 409 : 400;
+          return failure(error, status, issue ? { file } : undefined);
+        }
+      } else if (saved.issue) {
+        await reload();
       }
       return Response.json({ ...saved, css: compile(saved.settings) }, { headers });
     },

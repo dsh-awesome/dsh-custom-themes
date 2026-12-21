@@ -6,16 +6,16 @@
 
 - 包名：`@dsh-awesome/dsh-custom-themes`。
 - 入口：`settings.section` 与 `settings.section.icon`（“设置 → 自定义主题”，`order` 均为 27）；三个品牌 single slot（`sidebar.brand.mark`、`sidebar.brand.name`、`conversation.hero.brand.mark`）。
-- 存储：配置存于 `<profile>/dsh-custom-themes.json`，上传图片按内容哈希存于 `<profile>/dsh-custom-themes/`，保存时清理未引用图片。
+- 存储：配置存于 `<profile>/dsh-custom-themes.json`，上传图片按内容哈希存于 `<profile>/dsh-custom-themes/`，启动时清理未引用图片。
 - 额外脚本：`scripts/host-defaults.mjs` 用于生成 `src/host-defaults.ts`（支持的 DSH 版本变更后重新运行）。
 
 ## 接口与协议
 
 - HTTP 路由：
-  - `/api/dsh-custom-themes/settings`：`GET` 读取、`POST` 保存、`?watch=1` 跨窗口通知。收到变更后重新读取设置，保留未保存草稿，保存时以最后一次写入为准。
-  - `/api/dsh-custom-themes/image`：`POST` 上传（最大 20 MB，按文件头校验），`GET`/`HEAD` 按 `?id=` 读取，响应带 `nosniff` 与 `sandbox` CSP（防止单独打开的 SVG 在 DSH 源执行脚本）。
+  - `/api/dsh-custom-themes/settings`：`GET` 读取、`POST` 保存、`?watch=1` 跨窗口通知。配置文件异常时拒绝写入并在 `GET` 重读，收到变更后重读并保留未保存草稿，保存以最后一次写入为准。
+  - `/api/dsh-custom-themes/image`：`POST` 上传（最大 20 MB，按文件头识别类型），`GET`/`HEAD` 按 `?id=` 读取，响应带 `nosniff` 与 `sandbox` CSP。
   - `POST` 须带 `X-DSH-Custom-Themes: 1`。
-- 智能体与 MCP：工具 `custom_themes` 管理主题、变量与图片，自定义 CSS/JS 单独管理；外部 MCP 路径 `/api/dsh-custom-themes/mcp` 须带 DSH 登录凭据与 `X-DSH-Custom-Themes: 1`。
+- 智能体与 MCP：工具 `custom_themes` 管理主题、变量与图片（不含自定义 CSS/JS），删除主题经 `tools/pre-execute` 询问确认（`danger-full-access` 下直接放行）；外部 MCP 路径 `/api/dsh-custom-themes/mcp` 须带 DSH 登录凭据与 `X-DSH-Custom-Themes: 1`。
 
 ## 实现约束
 

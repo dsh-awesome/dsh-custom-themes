@@ -112,92 +112,91 @@ function edit(base: Appearance, patch: Record<string, unknown>) {
 
 function decode(input: unknown) {
   check(typeof input === 'string' && input.length <= Math.ceil(limits.image / 3) * 4 + 256);
-  if (input.trimStart().startsWith('<svg')) return { bytes: Buffer.from(input), type: 'image/svg+xml' };
-  const match = /^data:(image\/[a-z+]+)(?:;charset=[^;,]+)?;base64,([\s\S]+)$/i.exec(input);
+  if (input.trimStart().startsWith('<')) return Buffer.from(input);
+  const match = /^data:image\/[a-z+]+(?:;charset=[^;,]+)?;base64,([\s\S]+)$/i.exec(input);
   check(match, 'Provide an image data URL or SVG.');
-  const data = match[2].replace(/\s+/g, '');
+  const data = match[1].replace(/\s+/g, '');
   check(data.length > 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(data), 'Provide an image data URL or SVG.');
-  return { bytes: Buffer.from(data, 'base64'), type: match[1].toLowerCase() };
-}
-
-export interface Plan {
-  prompt?: { en: string; zh: string };
-  run(): Promise<unknown>;
+  return Buffer.from(data, 'base64');
 }
 
 export function createThemes(store: Store, images: ReturnType<typeof createImages>) {
-  return function prepare(input: unknown): Plan {
-    check(object(input));
-    const { action, name, ...args } = input;
-    const { themes, presetVariables, activeTheme, settings, issue } = store.snapshot();
-    check(!issue, 'Check the theme settings file before continuing.');
-    function lookup(key: unknown) {
-      check(typeof key === 'string');
-      if (key === 'current') return appearance(settings);
-      const preset = presets.find((preset) => preset.id === key);
-      if (preset) return { ...appearance(emptySettings), variables: presetVariables[preset.id] ?? preset.variables };
-      const saved = findTheme(themes, key);
-      check(saved, 'Theme not found. Use list for available names.');
-      return saved.appearance;
-    }
-    if (action === 'list' || action === 'catalog') {
-      check(name === undefined);
-      return {
-        run: async () =>
-          action === 'list'
-            ? { builtins: presets.map((p) => p.id), themes: themes.map((t) => t.name), activeTheme }
-            : catalog.map(({ name, title, schemes }) => ({
-                name,
-                label: title.en,
-                value: schemes ? 'light/dark' : 'string',
-              })),
-      };
-    }
-    if (action === 'get') {
-      const data = lookup(name);
-      return { run: async () => data };
-    }
-    check(validName(name), 'Choose a non-reserved theme name of 1–40 characters.');
-    const existing = findTheme(themes, name);
-    check(
-      action === 'create' ? !existing : existing,
-      action === 'create' ? 'Name already exists.' : 'Saved theme not found.',
-    );
-    let change: ThemeChange;
-    let apply: Appearance | undefined;
-    const active = existing && existing.name === activeTheme;
-    let upload: (() => Promise<void>) | undefined;
-    let prompt: Plan['prompt'];
-    if (action === 'delete') {
-      change = { action, name };
-      prompt = { en: `Delete theme “${name}”?`, zh: `删除主题“${name}”？` };
-    } else if (action === 'upload') {
-      const { target, image } = args;
-      check(target === 'background' || target === 'logo' || target === 'hero');
-      const { bytes, type } = decode(image);
-      const file = images.prepare(bytes, type);
-      check(typeof file !== 'string', 'Invalid or oversized image.');
-      const section = { background: 'backdrop', logo: 'brand', hero: 'hero' }[target];
-      const patch = { [section]: { image: file.id } };
-      change = { action: 'edit', name, appearance: edit(lookup(name), patch) };
-      if (active) apply = edit(appearance(settings), patch);
-      upload = file.store;
-    } else {
-      check(action === 'create' || action === 'edit');
-      const { base, ...patch } = args;
-      check(action === 'create' || (base === undefined && Object.keys(patch).length));
-      const source = action === 'edit' ? name : base;
-      change = { action, name, appearance: edit(lookup(source === undefined ? 'default' : source), patch) };
-      if (action === 'create') apply = change.appearance;
-      else if (active) apply = edit(appearance(settings), patch);
-    }
-    return {
-      prompt,
-      async run() {
-        const error = await store.save({ change }, { upload, apply });
-        check(!error, 'Unable to save theme.');
-        return { ok: true, action, name, applied: !!apply };
-      },
-    };
+  return {
+    async deletePrompt(input: unknown) {
+      if (!object(input) || input.action !== 'delete' || !validName(input.name)) return;
+      if (store.snapshot().issue) await store.reload();
+      const { themes, issue } = store.snapshot();
+      if (issue) return;
+      const existing = findTheme(themes, input.name);
+      if (!existing) return;
+      return { en: `Delete theme “${existing.name}”?`, zh: `删除主题“${existing.name}”？` };
+    },
+
+    async run(input: unknown) {
+      check(object(input));
+      if (store.snapshot().issue) await store.reload();
+      const { action, name, ...args } = input;
+      const { themes, presetVariables, activeTheme, settings, issue, file } = store.snapshot();
+      check(
+        !issue,
+        issue === 'read'
+          ? `Could not read the theme settings file (${file}). Check file permissions before continuing.`
+          : `The theme settings file is corrupted (${file}). Fix or remove it before continuing.`,
+      );
+      function lookup(key: unknown) {
+        check(typeof key === 'string');
+        if (key === 'current') return appearance(settings);
+        const preset = presets.find((preset) => preset.id === key);
+        if (preset) return { ...appearance(emptySettings), variables: presetVariables[preset.id] ?? preset.variables };
+        const saved = findTheme(themes, key);
+        check(saved, 'Theme not found. Use list for available names.');
+        return saved.appearance;
+      }
+      if (action === 'list' || action === 'catalog') {
+        check(name === undefined);
+        return action === 'list'
+          ? { builtins: presets.map((p) => p.id), themes: themes.map((t) => t.name), activeTheme }
+          : catalog.map(({ name, title, schemes }) => ({
+              name,
+              label: title.en,
+              value: schemes ? 'light/dark' : 'string',
+            }));
+      }
+      if (action === 'get') return lookup(name);
+      check(validName(name), 'Choose a non-reserved theme name of 1–40 characters.');
+      const existing = findTheme(themes, name);
+      check(
+        action === 'create' ? !existing : existing,
+        action === 'create' ? 'Name already exists.' : 'Saved theme not found.',
+      );
+      let change: ThemeChange;
+      let apply: Appearance | undefined;
+      const active = existing && existing.name === activeTheme;
+      let upload: (() => Promise<void>) | undefined;
+      if (action === 'delete') {
+        change = { action, name };
+      } else if (action === 'upload') {
+        const { target, image } = args;
+        check(target === 'background' || target === 'logo' || target === 'hero');
+        const file = images.prepare(decode(image));
+        check(typeof file !== 'string', 'Invalid or oversized image.');
+        const section = { background: 'backdrop', logo: 'brand', hero: 'hero' }[target];
+        const patch = { [section]: { image: file.id } };
+        change = { action: 'edit', name, appearance: edit(lookup(name), patch) };
+        if (active) apply = edit(appearance(settings), patch);
+        upload = file.store;
+      } else {
+        check(action === 'create' || action === 'edit');
+        const { base, ...patch } = args;
+        check(action === 'create' || (base === undefined && Object.keys(patch).length));
+        const source = action === 'edit' ? name : base;
+        change = { action, name, appearance: edit(lookup(source === undefined ? 'default' : source), patch) };
+        if (action === 'create') apply = change.appearance;
+        else if (active) apply = edit(appearance(settings), patch);
+      }
+      const error = await store.save({ change }, { upload, apply });
+      check(!error, 'Unable to save theme.');
+      return { ok: true, action, name, applied: !!apply };
+    },
   };
 }

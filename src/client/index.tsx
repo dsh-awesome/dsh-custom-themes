@@ -15,7 +15,8 @@ const brandPriority = -5;
 export const inject = ['slots', 'locale', 'uiWorkspace'];
 
 export function apply(ctx: ClientContext) {
-  bindLocale(ctx.locale);
+  if (ctx.effect) ctx.effect(() => bindLocale(ctx.locale));
+  else bindLocale(ctx.locale);
   const runtime = createRuntime();
   ctx.effect(() => runtime.start());
 
@@ -39,7 +40,6 @@ export function apply(ctx: ClientContext) {
       <IconPersonalizationOutlineMedium size={size} />
     )),
   );
-  // The brand seats are taken only while the settings replace them, so DSH's own brand stays otherwise.
   const brandSeat = (slot: string, part: 'mark' | 'name' | 'hero', wanted: (settings: ThemeSettings) => boolean) =>
     ctx.effect(() =>
       runtime.toggle(wanted, () =>

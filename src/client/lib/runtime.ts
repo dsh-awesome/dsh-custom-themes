@@ -27,7 +27,6 @@ export type Runtime = ReturnType<typeof createRuntime>;
 type Update = { settings: ThemeSettings; activeTheme?: string } | { change: ThemeChange };
 
 async function request(signal: AbortSignal, body?: Update) {
-  // Relative to the document so a deployment under a path prefix still reaches DSH.
   const response = await fetch(new URL(settingsPath.slice(1), document.baseURI), {
     method: body ? 'POST' : 'GET',
     headers: body ? { 'Content-Type': 'application/json', [requestHeader]: '1' } : undefined,
@@ -41,14 +40,13 @@ async function request(signal: AbortSignal, body?: Update) {
   return result as SettingsState | { error: SettingsError };
 }
 
-/** Stores an image on the server; the id goes into the settings draft. */
 export async function uploadImage(file: File): Promise<{ id: string } | { error: ImageError | 'network' }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   try {
     const response = await fetch(new URL(imagePath.slice(1), document.baseURI), {
       method: 'POST',
-      headers: { 'Content-Type': file.type, [requestHeader]: '1' },
+      headers: { 'Content-Type': file.type || 'application/octet-stream', [requestHeader]: '1' },
       body: file,
       cache: 'no-store',
       redirect: 'error',
@@ -63,10 +61,6 @@ export async function uploadImage(file: File): Promise<{ id: string } | { error:
   }
 }
 
-/**
- * Finds a hashed CSS module class through the style element the host mounted for that module:
- * `ui-primitives/Button` is `src/…/Button.module.css` of @deepseek-ai/dsh-client-ui-primitives.
- */
 function moduleClass(module: string, local: string) {
   const slash = module.indexOf('/');
   if (slash < 1) return;
@@ -177,7 +171,6 @@ export function createRuntime() {
       apply();
       return true;
     } catch {
-      // A failed request keeps the last settings and the theme already on the page.
       if (pending === controller) set({ error: 'network' });
       return false;
     } finally {
@@ -198,10 +191,6 @@ export function createRuntime() {
       return () => void listeners.delete(listener);
     },
     load: () => send(),
-    /**
-     * Keeps `enable` in effect while the saved settings pass `wanted`, and never in safe mode.
-     * `enable` returns its own disposer.
-     */
     toggle(wanted: (settings: ThemeSettings) => boolean, enable: () => () => void) {
       let dispose: (() => void) | undefined;
       const update = () => {
@@ -228,6 +217,7 @@ export function createRuntime() {
       let events: EventSource | undefined;
       function watch() {
         events?.close();
+        events = undefined;
         if (document.hidden) return;
         events = new EventSource(new URL(settingsPath.slice(1) + '?watch=1', document.baseURI));
         events.onmessage = () => {
@@ -237,9 +227,10 @@ export function createRuntime() {
       }
       watch();
       document.addEventListener('visibilitychange', watch);
-      // Host modules mount their styles as they load, so :dsh() selectors resolve over time.
+      // Host modules mount their styles as they load, so :dsh() and :dsh-last() selectors resolve over time.
       const observer = new MutationObserver(() => {
-        if (style && snapshot.state?.css.includes(':dsh(')) render();
+        const css = snapshot.state?.css;
+        if (style && css && (css.includes(':dsh(') || css.includes(':dsh-last('))) render();
       });
       observer.observe(document.head, { childList: true });
       return () => {

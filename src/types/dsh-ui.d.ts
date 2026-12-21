@@ -1,4 +1,3 @@
-// The Desktop module loader supplies these components at runtime.
 declare module '@deepseek-ai/dsh-client-ui-primitives/client' {
   import type { ComponentType, ComponentPropsWithRef, ReactElement, ReactNode } from 'react';
 

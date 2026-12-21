@@ -9,12 +9,9 @@ interface Tool {
 
 const protocols = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
-// Stateless Streamable HTTP on DSH's authenticated, owner-only Fetch channel.
 export async function mcp(request: Request, tool: Tool, call: (args: unknown) => Promise<unknown>) {
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
   if (request.headers.get(requestHeader) !== '1') return new Response(null, { status: 403 });
-  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
-    return new Response(null, { status: 415 });
   const headers = { 'Cache-Control': 'no-store' };
   let id: string | number | null = null;
   const error = (code: number, message: string, status = 200) =>

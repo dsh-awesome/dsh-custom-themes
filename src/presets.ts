@@ -1,7 +1,6 @@
 import type { Localized } from './catalog';
 import { limits, type SavedTheme, type Variables } from './shared';
 
-/** Choosing a preset replaces every variable with its values; anything it leaves out stays DSH's. */
 export interface Preset {
   id: string;
   title: Localized;
@@ -10,11 +9,6 @@ export interface Preset {
 
 const pair = (light: string, dark: string) => ({ light, dark });
 
-/**
- * Parchment follows the Claude desktop app: its warm palette and terracotta accent, serif replies,
- * a narrower transcript, 8px corners on rows and buttons, a flat new-session row, a squarer send
- * button and a 20px composer. Values the app shares with DSH are left out.
- */
 const parchment: Variables = {
   '--dsw-alias-bg-base': pair('#faf9f5', '#262624'),
   '--dsw-alias-bg-layer-1': pair('#ffffff', '#30302e'),
@@ -56,7 +50,6 @@ const parchment: Variables = {
   '--dsw-alias-button-ghost-active-hover': pair('#e5e2d8', '#44443f'),
   '--dsw-alias-button-ghost-active-border': pair('#b4b2a7', '#73726c'),
 
-  // An opaque sidebar, as in the app, instead of the blue-tinted vibrancy.
   '--dsw-specific-sidebar-tint': pair('#f5f4ed', '#1f1e1d'),
   '--dsw-specific-sidebar-glass-fill': pair('rgba(255, 255, 255, 0.6)', 'rgba(250, 249, 245, 0.1)'),
   '--dsw-specific-sidebar-glass-hover': pair('rgba(255, 255, 255, 0.4)', 'rgba(250, 249, 245, 0.15)'),

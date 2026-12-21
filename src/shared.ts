@@ -1,4 +1,4 @@
-import { catalog } from './catalog';
+import { catalog, entries } from './catalog';
 
 export const name = 'dsh-custom-themes';
 export const settingsPath = '/api/dsh-custom-themes/settings';
@@ -17,7 +17,6 @@ export const anyBody = `body:not(${anchor})`;
 export const lightBody = `body:not([data-ds-dark-theme], ${anchor})`;
 export const darkBody = `body[data-ds-dark-theme]:not(${anchor})`;
 
-/** A colour has a value per scheme; every other variable has one value for both. */
 export type Value = string | { light?: string; dark?: string };
 export type Variables = Record<string, Value>;
 
@@ -26,34 +25,25 @@ export interface Code {
   text: string;
 }
 
-/** An uploaded image id, an http(s) address, or empty for none. */
 export type Image = string;
 
 export interface Backdrop {
   image: Image;
   fit: 'cover' | 'contain' | 'tile';
-  /** Blur of the image, in px. */
   blur: number;
-  /** How much of the sidebar and conversation colour covers the image, in percent. */
   opacity: number;
 }
 
 export interface Brand {
   image: Image;
-  /** Replaces the name beside the logo; empty keeps DSH's. */
   name: string;
   hideName: boolean;
-  /** Plain text, or a dark nameplate like the badge in DSH's own wordmark. */
   nameStyle: 'text' | 'badge';
 }
 
-/** The blank session's home screen. */
 export interface Hero {
-  /** Replaces the mark before the headline. */
   image: Image;
-  /** Replaces the headline and its preview badge; empty keeps DSH's. */
   headline: string;
-  /** Hides the code art the official build draws behind the home screen. */
   hideCode: boolean;
 }
 
@@ -72,7 +62,7 @@ export interface SavedTheme {
 export type ThemeChange =
   | { action: 'create' | 'edit'; name: string; appearance: Appearance }
   | { action: 'variables'; name: string; variables: Variables }
-  | { action: 'delete'; name: string; draftImages?: string[] };
+  | { action: 'delete'; name: string };
 
 export interface ThemeSettings extends Appearance {
   css: Code;
@@ -84,15 +74,14 @@ export interface SettingsState {
   presetVariables: Record<string, Variables>;
   activeTheme?: string;
   settings: ThemeSettings;
-  /** Variables and custom CSS, with :dsh() selectors still unresolved. */
   css: string;
   issue?: 'invalid' | 'read';
+  file?: string;
 }
 
 export type SettingsError = 'invalid' | 'size' | 'read' | 'write';
 export type ImageError = 'type' | 'size' | 'write';
 
-/** Uploads are stored by content hash; the extension carries the type. */
 export const imageTypes: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -114,7 +103,6 @@ function isImageAddress(value: string) {
 
 export const isImage = (value: string) => value === '' || isImageId(value) || isImageAddress(value);
 
-/** Where the page loads an image from, relative to the document like every other request. */
 export const imageSource = (image: Image) => (isImageId(image) ? `${imagePath.slice(1)}?id=${image}` : image);
 
 export const emptySettings: ThemeSettings = {
@@ -126,8 +114,34 @@ export const emptySettings: ThemeSettings = {
   js: { enabled: false, text: '' },
 };
 
-// A value must stay inside its declaration and its style element.
-export const isVariableValue = (value: string) => !/[{};]|<\/|\/\*/.test(value);
+// A value must stay inside its declaration and its style element, with balanced brackets and quotes.
+export function isVariableValue(value: string) {
+  if (/[{};]|<\/|\/\*/.test(value)) return false;
+  const stack: string[] = [];
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === '\n' || ch === '\r') return false;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '\\') {
+      if (i + 1 >= value.length) return false;
+      i++;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '(') {
+      stack.push(')');
+    } else if (ch === '[') {
+      stack.push(']');
+    } else if (ch === ')' || ch === ']') {
+      if (stack.pop() !== ch) return false;
+    }
+  }
+  return !quote && stack.length === 0;
+}
 
 function code(value: unknown): Code | undefined {
   const input = value as Partial<Code> | undefined;
@@ -135,13 +149,12 @@ function code(value: unknown): Code | undefined {
   return { enabled: input.enabled, text: input.text };
 }
 
-/**
- * Trims every value and drops unknown or empty ones, in catalog order, so two equal themes serialize
- * the same. Undefined when a known variable's value is malformed.
- */
 export function cleanVariables(value: unknown): Variables | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const input = value as Record<string, unknown>;
+  for (const key of Object.keys(input)) {
+    if (!entries.has(key)) return;
+  }
   const text = (item: unknown) => (typeof item === 'string' && isVariableValue(item) ? item.trim() : undefined);
   const output: Variables = {};
   for (const entry of catalog) {
@@ -149,7 +162,8 @@ export function cleanVariables(value: unknown): Variables | undefined {
     if (item === undefined) continue;
     if (entry.schemes) {
       const pair = item as { light?: unknown; dark?: unknown };
-      if (!pair || typeof pair !== 'object') return;
+      if (!pair || typeof pair !== 'object' || Array.isArray(pair)) return;
+      if (Object.keys(pair).some((key) => key !== 'light' && key !== 'dark')) return;
       const light = pair.light === undefined ? '' : text(pair.light);
       const dark = pair.dark === undefined ? '' : text(pair.dark);
       if (light === undefined || dark === undefined) return;
@@ -207,7 +221,6 @@ export function parseAppearance(value: unknown): Appearance | undefined {
   return { variables, backdrop: backdropValue, brand: brandValue, hero: heroValue };
 }
 
-/** Accepts only a complete settings object; anything else reads as invalid. */
 export function parseSettings(value: unknown): ThemeSettings | 'invalid' | 'size' {
   const input = value as Partial<ThemeSettings> | undefined;
   const visual = parseAppearance(value);
@@ -224,11 +237,7 @@ const fits: Record<Backdrop['fit'], string> = {
   tile: 'top left / auto repeat',
 };
 
-/**
- * The background image sits on a fixed layer behind the whole window. The window frame and the
- * columns stop painting their own colour, and the sidebar and conversation paint theirs at the
- * chosen opacity, so the image shows through once rather than once per stacked layer.
- */
+// Paint the tint once per region so stacked host columns do not compound opacity over body::before.
 export function backdropCss({ image, fit, blur, opacity }: Backdrop) {
   if (!image) return '';
   const layer = [
@@ -260,7 +269,6 @@ function block(selector: string, declarations: string[]) {
   return declarations.length ? `${selector} {\n${declarations.map((line) => `  ${line};`).join('\n')}\n}\n` : '';
 }
 
-/** Declarations for every variable with a value, then the rules those variables drive. */
 export function variableCss(variables: Variables) {
   const shared: string[] = [];
   const light: string[] = [];
@@ -295,12 +303,7 @@ export function variableCss(variables: Variables) {
   );
 }
 
-/**
- * Turns `:dsh(<package>/<module>.<class>)` into the host's hashed CSS module class, for example
- * `:dsh(ui-primitives/Button.primary)`. `:dsh-last()` matches only where that class comes last in
- * the element's class list, so no other component added a class after it. Anything it cannot find
- * matches nothing.
- */
+// :dsh-last() matches only when the host class is last, skipping restyled wrappers.
 export function resolveSelectors(css: string, resolve: (module: string, local: string) => string | undefined) {
   return css.replace(
     /:dsh(-last)?\(\s*([\w./-]+)\.([A-Za-z][\w-]*)\s*\)/g,
@@ -318,10 +321,7 @@ export function resolveSelectors(css: string, resolve: (module: string, local: s
 const cssString = (text: string) =>
   '"' + text.replace(/[\\"<\n\r]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `) + '"';
 
-/**
- * DSH gives plugins no way to set the home headline, so a replacement hides the headline and its
- * badge and draws the text in their place. The code art belongs to DSH's official brand package.
- */
+// DSH exposes no slot for the home headline, so hide its children and draw via ::after.
 export function heroCss({ headline, hideCode }: Hero) {
   const title = ':dsh(ui-conversation/skeleton/HeroShell.titleGroup)';
   return (

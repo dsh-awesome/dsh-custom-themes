@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Button, IconWarningOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
-import { name, safeModeParameter } from '../../shared';
+import { limits, name, safeModeParameter } from '../../shared';
 import { Presets } from '../components/Presets';
 import { BackgroundAndLogo } from '../components/BackgroundAndLogo';
 import { CodeSection } from '../components/CodeSection';
@@ -9,7 +9,6 @@ import { useThemeSettings } from '../hooks/use-theme-settings';
 import type { Runtime } from '../lib/runtime';
 import { text } from '../locale';
 
-// Code samples, the same in every language.
 const cssSample = ':dsh(ui-primitives/Button.primary) {\n  border-radius: 999px;\n}';
 const jsSample = 'const timer = setInterval(() => {}, 1000);\ndsh.onDispose(() => clearInterval(timer));';
 
@@ -17,13 +16,20 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
   const theme = useThemeSettings(runtime);
   const [confirming, setConfirming] = React.useState(false);
   const { settings } = theme;
-  const problem = theme.error ?? theme.issue;
+  const editable = settings && !theme.issue;
+  const alert = theme.error
+    ? text.errors[theme.error]
+    : theme.issue
+      ? text.issues[theme.issue](theme.file ?? '')
+      : undefined;
+  const cssTooLong = Boolean(settings && settings.css.text.length > limits.text);
+  const jsTooLong = Boolean(settings && settings.js.text.length > limits.text);
 
   return (
     <section className="dsh-custom-themes">
       <header className="dsh-custom-themes-title">
         <h2>{text.title}</h2>
-        {settings && (
+        {editable && (
           <div className="dsh-custom-themes-actions">
             {theme.saved && <span role="status">{text.common.saved}</span>}
             {theme.dirty && (
@@ -44,10 +50,10 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
       </header>
 
       {theme.safeMode && <p className="dsh-custom-themes-notice">{text.safeMode.active}</p>}
-      {problem && (
+      {alert && (
         <div className="dsh-custom-themes-alert">
           <IconWarningOutlineRegular size={16} />
-          <p role="alert">{text.errors[problem]}</p>
+          <p role="alert">{alert}</p>
           {theme.retry && (
             <Button variant="outline" size="sm" onClick={theme.retry}>
               {text.common.retry}
@@ -62,7 +68,7 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
         </div>
       )}
 
-      {settings && (
+      {editable && (
         <>
           <Presets theme={theme} settings={settings} onCreate={onCreate} />
 
@@ -70,9 +76,11 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
             backdrop={settings.backdrop}
             brand={settings.brand}
             hero={settings.hero}
-            onBackdrop={(backdrop) => theme.update((current) => ({ ...current, backdrop }))}
-            onBrand={(brand) => theme.update((current) => ({ ...current, brand }))}
-            onHero={(hero) => theme.update((current) => ({ ...current, hero }))}
+            onBackdrop={(change) =>
+              theme.update((current) => ({ ...current, backdrop: { ...current.backdrop, ...change } }))
+            }
+            onBrand={(change) => theme.update((current) => ({ ...current, brand: { ...current.brand, ...change } }))}
+            onHero={(change) => theme.update((current) => ({ ...current, hero: { ...current.hero, ...change } }))}
           />
 
           <CodeSection
@@ -82,6 +90,8 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
             enable={text.css.enable}
             code={settings.css}
             placeholder={cssSample}
+            invalid={cssTooLong}
+            error={cssTooLong ? text.css.tooLong : undefined}
             onToggle={(enabled) => theme.update((current) => ({ ...current, css: { ...current.css, enabled } }))}
             onText={(value) => theme.update((current) => ({ ...current, css: { ...current.css, text: value } }))}
             onSave={() => void theme.save()}
@@ -94,7 +104,8 @@ export function Settings({ runtime, onCreate }: { runtime: Runtime; onCreate(): 
             enable={text.js.enable}
             code={settings.js}
             placeholder={jsSample}
-            error={theme.scriptError && text.js.error(theme.scriptError)}
+            invalid={jsTooLong}
+            error={jsTooLong ? text.js.tooLong : theme.scriptError && text.js.error(theme.scriptError)}
             onToggle={(enabled) =>
               enabled
                 ? setConfirming(true)

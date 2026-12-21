@@ -8,7 +8,6 @@ import type { RuntimeError } from './lib/runtime';
 
 const zh = {
   title: zhMeta.title,
-  // Picks the matching title of a preset or variable, which carry both languages.
   language: 'zh' as 'zh' | 'en',
 
   common: {
@@ -86,19 +85,21 @@ const zh = {
     reset: '还原为 DSH 默认值',
     resetNamed: (name: string) => `把${name}还原为 DSH 默认值`,
     changed: (count: number) => `已修改 ${count} 项`,
-    invalidValue: '值不能包含花括号、分号或注释',
+    invalidValue: '值不能包含花括号、分号、注释或未闭合的括号与引号',
   },
 
   css: {
     title: '自定义 CSS',
     hint: '在变量之后生效，可以用 :dsh(模块.类名) 选中 DSH 的组件',
     enable: '启用自定义 CSS',
+    tooLong: '自定义 CSS 不能超过 256 KB，请精简后再保存',
   },
 
   js: {
     title: '自定义 JS',
     hint: '脚本在页面加载后运行，拥有 DSH 的全部访问权限，可用 dsh.onDispose(fn) 注册清理函数',
     enable: '启用自定义 JS',
+    tooLong: '自定义 JS 不能超过 256 KB，请精简后再保存',
     error: (message: string) => `脚本出错：${message}`,
     confirmTitle: '启用自定义 JS？',
     confirmBody: '自定义 JS 能读取和修改会话、文件与设置，请只运行你自己编写或信任的代码。',
@@ -110,6 +111,17 @@ const zh = {
     hint: (parameter: string, file: string) =>
       `如果界面无法正常使用，可在网页地址后加上 ?${parameter} 临时停用主题，或在桌面端删除配置目录中的 ${file} 后重启 DSH`,
   },
+
+  issues: {
+    invalid: (file: string) =>
+      file
+        ? `配置文件已损坏，暂不能保存。请修复或删除 ${file} 后重试`
+        : '配置文件已损坏，暂不能保存。请修复或删除配置文件后重试',
+    read: (file: string) =>
+      file
+        ? `无法读取配置文件，暂不能保存。请检查 ${file} 的文件权限后重试`
+        : '无法读取配置文件，暂不能保存。请检查配置文件权限后重试',
+  } satisfies Record<'invalid' | 'read', (file: string) => string>,
 
   errors: {
     invalid: '设置格式无效，请检查后重试',
@@ -207,19 +219,21 @@ const en: typeof zh = {
     reset: 'Reset to the DSH default',
     resetNamed: (name) => `Reset ${name} to the DSH default`,
     changed: (count) => `${count} changed`,
-    invalidValue: 'Values cannot contain braces, semicolons or comments.',
+    invalidValue: 'Values cannot contain braces, semicolons, comments or unclosed brackets or quotes.',
   },
 
   css: {
     title: 'Custom CSS',
     hint: 'Use :dsh(module.class) to style DSH components after applying the variables',
     enable: 'Enable custom CSS',
+    tooLong: 'Custom CSS cannot exceed 256 KB. Shorten it to save.',
   },
 
   js: {
     title: 'Custom JS',
     hint: 'Runs after page load with full access to DSH. Use dsh.onDispose(fn) to register cleanup',
     enable: 'Enable custom JS',
+    tooLong: 'Custom JS cannot exceed 256 KB. Shorten it to save.',
     error: (message) => `Script error: ${message}`,
     confirmTitle: 'Enable custom JS?',
     confirmBody:
@@ -231,6 +245,17 @@ const en: typeof zh = {
     active: 'Safe mode: the custom theme is not applied on this page',
     hint: (parameter, file) =>
       `If a change breaks the interface, open DSH in the browser with ?${parameter} after the address to turn the custom theme off for that page. In the desktop app, delete ${file} from the profile folder and restart DSH`,
+  },
+
+  issues: {
+    invalid: (file) =>
+      file
+        ? `Could not load the settings file because it is corrupted. Saving is disabled until you fix or remove ${file} and try again.`
+        : 'Could not load the settings file because it is corrupted. Saving is disabled until you fix or remove it and try again.',
+    read: (file) =>
+      file
+        ? `Could not read the settings file. Check permissions for ${file} and try again.`
+        : 'Could not read the settings file. Check file permissions and try again.',
   },
 
   errors: {
@@ -254,14 +279,17 @@ type Locale = ClientContext['locale'];
 const select = (language: string) => (language.startsWith('zh') ? zh : en);
 let source: Locale | undefined;
 
-// Reassigned when the host language changes; modules read it at render time.
 export let text = select(document.documentElement.lang);
 
 export function bindLocale(locale: Locale) {
   source = locale;
   current();
   // Slot labels read `text` outside React, so keep it current even when no view re-renders.
-  locale.subscribe(current);
+  const unsubscribe = locale.subscribe(current);
+  return () => {
+    unsubscribe();
+    if (source === locale) source = undefined;
+  };
 }
 
 function current() {
@@ -273,7 +301,6 @@ function subscribe(notify: () => void) {
   return source ? source.subscribe(notify) : () => {};
 }
 
-/** Re-renders a slot view when the host language changes. */
 export function localized<P extends object>(View: React.ComponentType<P>) {
   return function Localized(props: P) {
     React.useSyncExternalStore(subscribe, current);

@@ -1,6 +1,6 @@
 {
   "name": "@dsh-awesome/dsh-custom-themes",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "icon": "./icon.png",
   "description": "Change the colors, spacing, background and logo of DSH, and add your own CSS and JS.",
   "private": true,

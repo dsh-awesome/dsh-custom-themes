@@ -2,6 +2,7 @@ export interface Execution {
   name: string;
   arguments: unknown;
   signal: AbortSignal;
+  agent?: { session?: unknown };
 }
 
 type Decision = {
@@ -29,6 +30,8 @@ interface ServerContext {
 export interface HostContext {
   profileContext: { dir: string };
   tools: { register(tool: object): () => void };
+  get?(name: 'permissionPresets'): { current(session: unknown): string | undefined } | undefined;
+  get?(name: 'sandboxPolicy'): { resolve(input: { session: unknown }): { mode?: string } | undefined } | undefined;
   on(
     event: 'tools/pre-execute',
     listener: (exec: Execution, next: () => Promise<Decision>) => Promise<Decision>,

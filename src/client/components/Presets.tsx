@@ -17,7 +17,6 @@ import type { useThemeSettings } from '../hooks/use-theme-settings';
 import { text } from '../locale';
 import { Variables } from './Variables';
 
-// Page, sidebar and accent: enough to tell the presets apart.
 const swatchNames = ['--dsw-alias-bg-base', '--dsw-specific-sidebar-fill', '--dsw-alias-button-info-fill'];
 
 function Swatches({ variables, scheme }: { variables: Values; scheme: Scheme }) {

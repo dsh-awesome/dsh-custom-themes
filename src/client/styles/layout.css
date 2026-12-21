@@ -177,7 +177,6 @@
   }
 }
 
-/* Settings rows: the label column on the left, the control on the right. */
 .dsh-custom-themes-rows {
   display: grid;
 }
@@ -391,7 +390,6 @@
   }
 }
 
-/* The name people read, with the variable underneath for custom CSS. */
 .dsh-custom-themes-variable-name {
   display: grid;
   min-width: 0;
@@ -418,7 +416,6 @@
   display: flex;
   min-width: 0;
 
-  /* One value for both schemes spans both columns. */
   &[data-wide] {
     grid-column: span 2;
   }
@@ -439,7 +436,6 @@
   }
 }
 
-/* The swatch sits inside the field, before the value. */
 .dsh-custom-themes-swatch {
   position: absolute;
   inset-block: 7px;
@@ -483,9 +479,11 @@
     outline: none;
     border-color: var(--dsw-alias-state-business-primary);
   }
+  &[aria-invalid='true'] {
+    border-color: var(--dsw-alias-state-error-primary);
+  }
 }
 
-/* A name is prose, not a value: it keeps the interface font. */
 .dsh-custom-themes-plain input {
   font-family: var(--dsw-font-family);
 }
@@ -508,7 +506,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* A value the field cannot take is the host's row-level error: 12/18 under the control. */
 .dsh-custom-themes-invalid {
   margin: 0;
   color: var(--dsw-alias-state-error-primary);
@@ -534,6 +531,7 @@
     margin: 0;
     color: var(--dsw-alias-label-secondary);
     font: var(--dsw-font-xs-13);
+    overflow-wrap: anywhere;
   }
 }
 

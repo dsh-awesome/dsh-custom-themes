@@ -10,13 +10,26 @@ interface Props {
   enable: string;
   code: Code;
   placeholder: string;
+  invalid?: boolean;
   error?: string;
   onToggle(enabled: boolean): void;
   onText(text: string): void;
   onSave(): void;
 }
 
-export function CodeSection({ id, title, hint, enable, code, placeholder, error, onToggle, onText, onSave }: Props) {
+export function CodeSection({
+  id,
+  title,
+  hint,
+  enable,
+  code,
+  placeholder,
+  invalid,
+  error,
+  onToggle,
+  onText,
+  onSave,
+}: Props) {
   function handleKey(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
     if ((event.metaKey || event.ctrlKey) && event.key === 's') {
@@ -43,6 +56,7 @@ export function CodeSection({ id, title, hint, enable, code, placeholder, error,
       <textarea
         className="dsh-custom-themes-code"
         aria-label={title}
+        aria-invalid={invalid || undefined}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"

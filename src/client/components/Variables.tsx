@@ -25,7 +25,6 @@ function Field({
   onChange(value: string): void;
 }) {
   const shown = local(fallback);
-  // The swatch shows what applies: the value, or DSH's own colour while the field is empty.
   const current = value.trim() || (typeof fallback === 'string' ? fallback : '');
   const swatch = colour && current && CSS.supports('color', current) ? current : undefined;
   return (

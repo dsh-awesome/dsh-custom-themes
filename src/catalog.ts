@@ -1,16 +1,6 @@
 import { hostDefaults } from './host-defaults';
 
-/**
- * Every variable the settings page lists. Three kinds:
- * - DSH tokens (--dsw-*, --ds-*): declared on body, where DSH declares them. Their DSH values are
- *   generated into host-defaults.ts by scripts/host-defaults.mjs.
- * - DSH component variables (--dsh-*, --dsl-*): DSH declares them on a component, so `on` names
- *   that component and the value is declared there.
- * - The plugin's own (--custom-themes-*): declared on body and read by `rules`, which reach DSH's
- *   components through :dsh() selectors.
- * `rules` are written only while the variable has a value, so an unset variable leaves DSH's own
- * styles untouched, including the ones that change by platform or state.
- */
+// Component-scoped host tokens use `on`; `rules` emit only while set so unset variables leave host platform/state styles untouched.
 
 export type Group =
   | 'surface'
@@ -29,13 +19,9 @@ export interface Entry {
   name: string;
   group: Group;
   title: Localized;
-  /** One value for the light scheme and one for the dark scheme. */
   schemes?: true;
-  /** DSH's value when host-defaults.ts has none: taken from the component's own CSS, or described. */
   fallback?: string | Localized;
-  /** The component the declaration goes on instead of body. */
   on?: string;
-  /** CSS that reads the variable; written only while it has a value. */
   rules?: string;
 }
 
@@ -294,7 +280,6 @@ export const entries = new Map(catalog.map((entry) => [entry.name, entry]));
 
 export type Scheme = 'light' | 'dark';
 
-/** DSH's own value, as text for the page; a localized description when it has no single value. */
 export function hostDefault(entry: Entry, scheme: Scheme, mac: boolean): string | Localized {
   const value = hostDefaults[entry.name];
   if (!value) return entry.fallback ?? '';
